@@ -27,7 +27,8 @@
       onPlayerFired,
       onHitRival,
       onPlayerDeath,
-      showToast
+      showToast,
+      getEnemyQuality
     } = deps;
 
     let combatDirector = null;
@@ -56,6 +57,7 @@
       return t * t * (3 - 2 * t);
     }
     function getRoadPuddleWetness(x, z) {
+      if (arenaSystem && arenaSystem.isStage) return 0; // 실내에는 물웅덩이가 없다
       const n = rNoise(x * 0.025, z * 0.025) * 0.65 + rNoise(x * 0.09, z * 0.09) * 0.35;
       return smoothstep(0.52, 0.76, n);
     }
@@ -123,6 +125,7 @@
       lastDamageTime: -10,
       damageFlash: 0,
       kills: 0,
+      critChance: 0, critMult: 1.8, // 스테이지 모드의 레벨로만 오른다 (stage-run.js)
 
       // v12.0 Stylish Action: Bullet-Time, Hit-Stop, Dash, Power Slide & Double/Triple Jump!
       bulletTimeActive: false,
@@ -159,6 +162,7 @@
       flashBlind: 0,
       knifeTimer: 0,
       knifeCd: 0,
+      meleeOut: false, knifeDir: 1, // 휠로 나이프를 꺼내 든 상태. weaponIdx 는 마지막으로 든 총을 그대로 가리킨다
       dirDmgTimer: 0,
       dirDmgAngle: 0,
       killStreakCount: 0,
@@ -199,7 +203,8 @@
     camera.add(vmPivot);
 
     // Full Articulated Multi-Joint 3rd-Person Player Character Rig (Toggled via [P]!)
-    const playerRig = window.ApexHumanRig ? window.ApexHumanRig.createHumanRig({ isPlayer: true }) : null;
+    const legacyPlayerRig = window.ApexHumanRig ? window.ApexHumanRig.createHumanRig({ isPlayer: true }) : null;
+    let playerRig = legacyPlayerRig; const heroRigs = {}; // 캐릭터 모델을 받으면 바꿔 끼운다 (selectHero)
     let player3pWeaponMesh = null;
     if (playerRig) {
       playerRig.root.visible = false;
@@ -286,7 +291,7 @@
       scene.add(bGrp);
       enemyBullets.push({ mesh: bGrp, pos: o, vel: d.multiplyScalar(320), life: 0.9, visualOnly: true });
       const dist = o.distanceTo(fps.pos);
-      playWeaponSfx(sfxType, Math.max(0.15, 0.85 - dist / 140));
+      playWeaponSfx(sfxType, Math.max(0.15, 0.85 - dist / 140), false, o);
     }
 
     function getPlayerNetState() {
@@ -321,6 +326,7 @@
     let blastLightTimer = 0;
 
     let currentVM = null;
+    const knifeVM = weaponsHD.createKnifeModel(); knifeVM.visible = false;
 
     function resetVMAnimParts(vm) {
       if (!vm || !vm.anim) return;
@@ -353,6 +359,7 @@
         }
         return false;
       }
+      fps.meleeOut = false; knifeVM.visible = false;
       fps.weaponIdx = safeId;
       const model = weaponsHD.getWeaponModel(fps.weaponIdx);
       if (currentVM && currentVM.group.parent === vmSway) vmSway.remove(currentVM.group);
@@ -368,6 +375,7 @@
         currentVM.anim.leftHand.userData.baseRot = currentVM.anim.leftHand.rotation.clone();
       }
 
+      fps.gunThrown = false; currentVM.group.visible = true;
       currentVM.group.position.set(0, 0, 0);
       currentVM.group.rotation.set(0, 0, 0);
       vmSway.add(currentVM.group);
@@ -391,11 +399,31 @@
     }
 
     function cycleOwnedWeapon(dir) {
-      const owned = Array.from(fps.ownedWeapons).sort((a, b) => a - b);
-      if (owned.length <= 1) return;
-      const curPos = owned.indexOf(fps.weaponIdx);
-      equipWeapon(owned[(curPos + dir + owned.length) % owned.length], false);
+      if (fps.dual) return;
+      // 총들 다음 칸이 나이프다: 총 1 → 총 2 → 나이프 → 총 1
+      const guns = stage.active ? stage.S.bag.map((_, i) => i) : Array.from(fps.ownedWeapons).sort((a, b) => a - b);
+      const cur = fps.meleeOut ? guns.length : guns.indexOf(stage.active ? stage.S.cur : fps.weaponIdx), n = guns.length + 1, next = (cur + dir + n) % n;
+      if (next === guns.length) drawKnife(); else if (stage.active) stage.select(guns[next]); else equipWeapon(guns[next], false);
     }
+    function drawKnife() {
+      if (!currentVM || fps.meleeOut) return false;
+      fps.meleeOut = true; fps.ads = false; fps.gunThrown = false; fps.reloading = false; fps.reloadTimer = 0; fps.pumpCycleTimer = 0; resetVMAnimParts(currentVM);
+      currentVM.group.visible = false; if (currentVM.flashGrp) currentVM.flashGrp.visible = false;
+      vmSway.add(knifeVM); knifeVM.visible = true; fps.knifeCd = Math.max(fps.knifeCd, 0.16); fps.recoilKick = 0.085;
+      if (playerRig) { if (player3pWeaponMesh) playerRig.weaponSocket.remove(player3pWeaponMesh); player3pWeaponMesh = weaponsHD.createKnifeModel(false); player3pWeaponMesh.rotation.y = Math.PI; player3pWeaponMesh.scale.setScalar(1.3); playerRig.weaponSocket.add(player3pWeaponMesh); }
+      if (sfx) sfx.playEquipSfx(); updateFPSHud(); return true;
+    }
+    // 캐릭터를 고르면 3인칭 모델과 1인칭 손을 바꾼다
+    function selectHero(id) {
+      if (!heroes.select(id)) return;
+      weaponsHD.setHandStyle(heroes.hero.hands);
+      const next = heroRigs[id] || (heroRigs[id] = window.ApexHeroes.createRig(id)) || legacyPlayerRig;
+      if (next === playerRig || !next) return;
+      if (playerRig) { if (player3pWeaponMesh) playerRig.weaponSocket.remove(player3pWeaponMesh); scene.remove(playerRig.root); }
+      player3pWeaponMesh = null; playerRig = next; playerRig.root.visible = false; scene.add(playerRig.root); syncPlayer3pWeapon(fps.weaponIdx);
+    }
+    // [F]: 나이프를 꺼내거나 마지막 총으로 돌아간다
+    function toggleKnife() { if (fps.dual || !fps.active || fps.armoryOpen || fps.paused) return; if (fps.meleeOut) { if (stage.active) stage.select(stage.S.cur); else equipWeapon(fps.weaponIdx, false); } else drawKnife(); }
 
     /* -----------------------------------------------------------------------
        2. REALISTIC AUDIO: 4-LAYER GUNSHOT, FOOTSTEPS (DRY/WET), SHELL CLINK!
@@ -420,8 +448,17 @@
       return curve;
     }
 
-    function playWeaponSfx(sfxType, gainScale = 1.0, suppressed = false) {
-      if (sfx) { sfx.playGunshot(sfxType, gainScale, suppressed); return; }
+    // 소리가 난 곳을 듣는 쪽 기준 좌우(-1~1)와 거리로 바꾼다
+    const _ear = new THREE.Vector3();
+    function heardAt(pos) {
+      if (!pos) return null;
+      _ear.set(pos.x - camera.position.x, 0, pos.z - camera.position.z); const dist = _ear.length(); if (dist < 0.01) return { pan: 0, dist: 0 };
+      const e = camera.matrixWorld.elements, rl = Math.hypot(e[0], e[2]) || 1;
+      return { pan: (_ear.x * e[0] + _ear.z * e[2]) / (dist * rl) * Math.min(1, dist / 3) * 0.8, dist };
+    }
+
+    function playWeaponSfx(sfxType, gainScale = 1.0, suppressed = false, pos = null) {
+      if (sfx) { sfx.playGunshot(sfxType, gainScale, suppressed, heardAt(pos)); return; }
       if (!isSoundOn()) return;
       const ctx = getAudioCtx();
       if (!ctx) return;
@@ -520,8 +557,8 @@
       } catch (e) {}
     }
 
-    function playExplosionSfx(dist) {
-      if (sfx) { sfx.playExplosion(dist < 60); return; }
+    function playExplosionSfx(dist, pos = null) {
+      if (sfx) { sfx.playExplosion(dist < 60, pos ? heardAt(pos) : { pan: 0, dist }); return; }
       if (!isSoundOn()) return;
       const ctx = getAudioCtx();
       if (!ctx) return;
@@ -580,8 +617,8 @@
       } catch (e) {}
     }
 
-    function playSurfaceImpactSfx(surfaceMat) {
-      if (sfx) { sfx.playImpact(surfaceMat); return; }
+    function playSurfaceImpactSfx(surfaceMat, pos = null) {
+      if (sfx) { sfx.playImpact(surfaceMat, heardAt(pos)); return; }
       if (!isSoundOn()) return;
       const ctx = getAudioCtx();
       if (!ctx) return;
@@ -602,8 +639,8 @@
       } catch (e) {}
     }
 
-    function playHitSfx(kind) {
-      if (sfx) { sfx.playHit(kind === 'bullseye' ? 'kill' : kind); return; }
+    function playHitSfx(kind, pos = null) {
+      if (sfx) { sfx.playHit(kind === 'bullseye' ? 'kill' : kind, heardAt(pos)); return; }
       if (!isSoundOn()) return;
       const ctx = getAudioCtx();
       if (!ctx) return;
@@ -753,7 +790,7 @@
           if (vb.alive && vb.roomId === roomId) {
             vb.hp = Math.max(25, Math.round(vb.hp * 0.75));
             vb.maxHp = vb.hp;
-            if (vb.boundSlot) { vb.boundSlot.hp = vb.hp; vb.boundSlot.maxHp = vb.hp; }
+            if (vb.boundSlot) applyKind(vb.boundSlot);
           }
         }
         pushKillFeed(`⚡ 전술 금고 해킹 효과 발동! [${rm.code}] 적 방어력 -25% 약화!`, 'obj');
@@ -884,9 +921,7 @@
 
     const dropGroup = new THREE.Group();
     scene.add(dropGroup);
-    const groundDrops = [];
     const supplyDrops = [];   // Green/Yellow Ammo + Medkit crates!
-    let nearestDrop = null;
 
     function makeBullseyeTex() {
       const c = document.createElement('canvas'); c.width = 256; c.height = 256;
@@ -1062,20 +1097,256 @@
       heavy:   { hp: 165, pts: 40, spd: 2.8, range: 44, dmg: 8,  label: '중장갑병' }
     };
 
+    // -----------------------------------------------------------------------
+    // 총기 스킬(weapon-skills.js)·전리품(gun-loot.js)·적 행동(enemy-ai.js) 연결
+    // -----------------------------------------------------------------------
+    // 효과음: [파형, 시작 Hz, 끝 Hz, 길이, 크기]. noise 는 잡음
+    const FX_SOUNDS = {
+      zap: ['sawtooth', 1900, 240, 0.13, 0.10], freeze: ['triangle', 2400, 700, 0.30, 0.14], shatter: ['noise', 5200, 1400, 0.28, 0.20], ping: ['triangle', 2600, 1500, 0.10, 0.12],
+      hole: ['sine', 60, 210, 0.60, 0.28], nova: ['sine', 420, 50, 0.45, 0.32], boom: ['noise', 900, 90, 0.32, 0.30], chest: ['square', 330, 990, 0.30, 0.08],
+      orb: ['sawtooth', 520, 130, 0.24, 0.12], slash: ['noise', 2800, 700, 0.14, 0.16], charge: ['sawtooth', 90, 210, 0.45, 0.20], growl: ['sawtooth', 130, 58, 0.40, 0.18], fuse: ['square', 700, 1500, 0.40, 0.08],
+      level: ['triangle', 520, 1560, 0.55, 0.22], lock: ['sawtooth', 150, 45, 0.45, 0.26], unlock: ['square', 260, 780, 0.32, 0.08], roar: ['sawtooth', 120, 34, 1.30, 0.42], spawn: ['noise', 1500, 160, 0.45, 0.20]
+    };
+    const fxSoundAt = {};
+    function playFxSound(name, dist = 0, pos = null) {
+      const d = FX_SOUNDS[name], gain = d ? d[4] * Math.max(0, 1 - dist / 60) : 0, now = performance.now();
+      if (!d || gain < 0.01 || !isSoundOn() || now - (fxSoundAt[name] || 0) < 55) return;
+      const ctx = getAudioCtx(); if (!ctx) return;
+      fxSoundAt[name] = now;
+      if (sfx && sfx.playFx(name, pos ? heardAt(pos) : { pan: 0, dist })) return;
+      try {
+        const t = ctx.currentTime, g = ctx.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + d[3]); g.connect((sfx && sfx.output()) || ctx.destination);
+        if (d[0] === 'noise') {
+          const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(); src.buffer = getNoiseBuffer(ctx); f.type = 'lowpass';
+          f.frequency.setValueAtTime(d[1], t); f.frequency.exponentialRampToValueAtTime(d[2], t + d[3]); src.connect(f); f.connect(g); src.start(t, 0, d[3] + 0.02);
+        } else {
+          const o = ctx.createOscillator(); o.type = d[0]; o.frequency.setValueAtTime(d[1], t); o.frequency.exponentialRampToValueAtTime(d[2], t + d[3]); o.connect(g); o.start(t); o.stop(t + d[3] + 0.02);
+        }
+      } catch (e) {}
+    }
+
+    // 바닥·투척용 총 모델: 종류마다 한 번만 만들고 재질별로 합쳐서 돌려 쓴다
+    const gunModels = {};
+    function gunModel(wId) {
+      if (!gunModels[wId]) {
+        const src = weaponsHD.createPickupMesh(wId), byMat = new Map(), out = new THREE.Group(); src.updateMatrixWorld(true);
+        const inv = src.matrixWorld.clone().invert();
+        src.traverseVisible(o => {
+          if (!o.isMesh || Array.isArray(o.material) || !o.geometry.attributes.uv || !o.geometry.attributes.normal) return;
+          const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, g = new THREE.BufferGeometry();
+          ['position', 'normal', 'uv'].forEach(k => g.setAttribute(k, g0.attributes[k].clone()));
+          g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+          if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(g);
+        });
+        byMat.forEach((list, mat) => out.add(new THREE.Mesh(THREE.BufferGeometryUtils.mergeBufferGeometries(list), mat)));
+        gunModels[wId] = out;
+      }
+      return gunModels[wId].clone();
+    }
+    const _losRay = new THREE.Raycaster(); _losRay.layers.enable(1);
+    function wallBetween(a, b) {
+      const walls = getWorldRaycastTargets ? getWorldRaycastTargets() : [], d = b.clone().sub(a), len = d.length();
+      if (!walls.length || len < 1e-4) return false;
+      _losRay.set(a, d.multiplyScalar(1 / len)); _losRay.far = len;
+      return hitWalls(_losRay, walls).length > 0;
+    }
+    function skillRing(pos, color, grow) {
+      const m = new THREE.Mesh(rippleGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+      m.position.copy(pos); scene.add(m); shockRings.push({ mesh: m, life: 0.4, maxLife: 0.4, growSpeed: grow });
+    }
+    // 연출만 하는 폭발. 피해는 부르는 쪽에서 준다
+    function skillBoom(pos, r, color) {
+      const near = Math.min(1, pos.distanceTo(camera.position) / (r * 2.5)); // 눈앞에서 터지면 불꽃을 줄여 화면을 가리지 않는다
+      for (let i = 0; i < (near < 0.35 ? 0 : 6); i++) {
+        const m = new THREE.Mesh(puffGeo, new THREE.MeshBasicMaterial({ color: i % 3 ? color : 0xffffff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+        const a = Math.random() * Math.PI * 2, s0 = r * 0.10 * near; m.position.copy(pos); m.scale.setScalar(s0); scene.add(m);
+        fireballs.push({ mesh: m, vel: new THREE.Vector3(Math.cos(a) * r, Math.random() * r, Math.sin(a) * r), startScale: s0, endScale: r * 0.26 * near, life: 0.26, maxLife: 0.26 });
+      }
+      skillRing(pos, color, r * 3.5); playFxSound('boom', pos.distanceTo(camera.position), pos);
+      fps.camShake = Math.min(0.3, fps.camShake + Math.max(0, 0.07 * (1 - pos.distanceTo(fps.pos) / 40)));
+    }
+    // 스킬·폭발의 2차 피해. 화면 흔들림이나 추가 스킬 발동 없이 피해만 준다
+    const hurtEnemy = (bot, dmg, o = {}) => damageEnemy(bot, dmg, false, null, false, null, 5, o.name || '', 'chest', { quiet: true, color: o.color });
+
+    const skills = window.ApexWeaponSkills.createSkillSystem({
+      scene, fps, enemies, catalog: weaponsHD.WEAPON_CATALOG, hurt: hurtEnemy, los: (a, b) => !wallBetween(a, b),
+      magSize: wId => getWeaponMods(wId).magSize, tracer: (a, b, c, w) => spawnTracerStreak(a, b, c, w), ring: skillRing, boom: skillBoom, sound: playFxSound,
+      pickupMesh: gunModel, refresh: () => updateFPSHud(),
+      rocket(pos, dir) {
+        const mesh = createFlyingRocketMesh(); mesh.scale.setScalar(0.55); mesh.position.copy(pos); scene.add(mesh);
+        activeRockets.push({ mesh, pos: pos.clone(), vel: dir.clone().multiplyScalar(62), life: 3, smokeAcc: 0, radius: 5, mini: true, homing: true });
+      },
+      pull(bot, dx, dz) { if (bot.isBoss) return; bot.pos.x += dx; bot.pos.z += dz; keepOutOfWalls(bot.pos, 0.55); }
+    });
+    const _colPos = new THREE.Vector3();
+    function keepOutOfWalls(foot, radius) {
+      if (!arenaSystem) return;
+      _colPos.set(foot.x, foot.y + 1.72, foot.z); arenaSystem.resolveCircleCollision(_colPos, radius, false); foot.x = _colPos.x; foot.z = _colPos.z;
+    }
+    const lootFloor = (x, z, y) => (arenaSystem ? arenaSystem.getFloorHeightAt(x, z, y).y : 0);
+    const loot = window.ApexGunLoot.createLootSystem({
+      scene, fps, catalog: weaponsHD.WEAPON_CATALOG, pickupMesh: gunModel, floorAt: lootFloor,
+      settle(p) { keepOutOfWalls(p, 0.9); p.y = lootFloor(p.x, p.z, p.y); return p; },
+      take: (wId, gun) => (stage.active ? stage.take(wId, gun) : takeGun(wId, gun)), feed: (t, k) => pushKillFeed(t, k),
+      sound: n => { if (n === 'equip') { if (sfx) sfx.playEquipSfx(); } else playFxSound(n); },
+      // 스테이지 모드: 총마다 부착물을 달고, 가방이 차면 들고 있는 총과 바꾼다
+      decorate: (wId, gun) => (stage.active ? stage.decorate(wId, gun) : gun), partNames: gun => (stage.active ? stage.partNames(gun) : []),
+      compare: wId => (stage.active ? stage.compare() : (fps.ownedWeapons.has(wId) ? { wId, gun: fps.guns[wId] } : null)), dropRate: () => (stage.active ? stage.STAGE.dropRate : 0.2)
+    });
+    const enemyAI = window.ApexEnemyAI.createEnemyAI({
+      scene, fps, enemies, arena: () => arenaSystem, blocked: wallBetween, sound: playFxSound,
+      damagePlayer: (dmg, from) => damagePlayer(dmg, performance.now() * 0.001, from),
+      onBomb: bot => damageEnemy(bot, 99999, false, null, false, null, 5, '자폭'),
+      puff: (pos, color, r) => skillBoom(pos, 1 + r * 3, color)
+    });
+    // 스테이지 진행(방 전투·레벨·가방·보스·지도)은 stage-run.js 가 맡고, 여기서는 필요한 기능만 넘긴다
+    const stage = window.ApexStageRun.createStageRun({
+      scene, fps, enemies, enemyAI, loot, worldBots, roles: ROLE_STATS, catalog: weaponsHD.WEAPON_CATALOG, parts: weaponsHD.ATTACHMENT_CATALOG,
+      arena: () => arenaSystem, magSize: wId => getWeaponMods(wId).magSize, equip: (wId, silent) => equipWeapon(wId, silent), drawKnife: () => drawKnife(), sound: playFxSound, ring: skillRing, boom: skillBoom,
+      feed: (t, k) => pushKillFeed(t, k), callout: (...a) => showSectorCallout(...a), supply: (x, z) => spawnSupplyCrate(x, z, true), supplies: () => supplyDrops,
+      hurtPlayer: (dmg, from) => damagePlayer(dmg, performance.now() * 0.001, from), killEnemy: b => damageEnemy(b, 99999, false, null, false, null, 5, '연쇄 붕괴', 'chest', { quiet: true }),
+      spawnBoss: spawnStageBoss, win: () => { if (combatDirector) combatDirector.endMatch('victory'); }
+    });
+    const heroes = window.ApexHeroes.createHeroSystem({
+      scene, camera, fps, vmSway, addHand: (g, side) => weaponsHD.addMeleeHand(g, side), rig: () => playerRig, slash: o => knifeStrike(o),
+      sound: n => playFxSound(n), boom: skillBoom, ring: skillRing, feed: (t, k) => pushKillFeed(t, k), callout: (...a) => showSectorCallout(...a), refresh: () => updateFPSHud(),
+      showWeapon(on) { // 쌍검을 드는 동안 들고 있던 총·나이프를 숨긴다
+        if (!on && fps.reloading) { fps.reloading = false; fps.reloadTimer = 0; fps.gunThrown = false; if (currentVM) resetVMAnimParts(currentVM); }
+        if (currentVM) currentVM.group.visible = on && !fps.meleeOut; knifeVM.visible = on && fps.meleeOut;
+      }
+    });
+    // 총·폭발이 헬기 보스와 추격차에 주는 피해에도 캐릭터 배율을 곱한다
+    const hitBossCopter = (dmg, weak, pt) => { heroes.onDamage(dmg * fps.dmgMul); return combatDirector.damageBoss(dmg * fps.dmgMul, weak, pt); };
+    function spawnStageBoss({ name, hp, scale, x, z, roomId }) {
+      const rig = window.ApexDemonRig.createDemon('baron', { scale, tint: '#ffb09a' }), bot = createPooledRigSlot('heavy', rig);
+      Object.assign(bot, { isBoss: true, roleLabel: name, hp, maxHp: hp, hpMul: 1, roomId, alive: true, targetScale: 1, spawnScale: 0.4, bounty: 300, K: { label: name, hp: 5 }, kind: 'boss' });
+      bot.pos.set(x, 0, z); bot.spawnPos.copy(bot.pos); bot.root.position.copy(bot.pos); bot.root.visible = true;
+      return bot;
+    }
+    const gunCard = document.getElementById('gun-card');
+    if (gunCard) gunCard.addEventListener('pointerdown', ev => { ev.preventDefault(); loot.interact(); });
+    // 자폭병이 터질 때: 주변 적과 플레이어 모두 피해
+    function explodeBomber(bot) {
+      const K = enemyAI.KINDS.bomber, p = new THREE.Vector3(bot.pos.x, bot.pos.y + 1, bot.pos.z);
+      skillBoom(p, K.blast, 0xff7a1a); playExplosionSfx(p.distanceTo(camera.position), p);
+      enemies.forEach(b => { if (b !== bot && b.alive && b.pos.distanceTo(bot.pos) < K.blast) hurtEnemy(b, 130, { color: '#ff9a3a', name: '폭발통' }); });
+      const d = p.distanceTo(fps.pos);
+      if (fps.active && d < K.blast && !wallBetween(p, fps.pos)) damagePlayer(Math.round(K.hit * (1 - 0.6 * d / K.blast)), performance.now() * 0.001, bot.pos);
+    }
+    // 피격 섬광이 끝난 뒤의 기본 발광: 상태 이상 > 지휘관 > 없음
+    function restTint(e) {
+      if (!e.torsoMat) return;
+      const t = skills.tintOf(e);
+      e.torsoMat.emissive.setHex(t ? t[0] : (e.isHvt ? 0xd97706 : 0x000000));
+      e.torsoMat.emissiveIntensity = t ? t[1] : (e.isHvt ? 0.85 : 0);
+    }
+
     function getAliveWorldBotCount() {
       let c = 0;
       for (let i = 0; i < worldBots.length; i++) if (worldBots[i].alive) c++;
       return c;
     }
 
-    function createPooledRigSlot(role = 'assault') {
-      const rig = window.ApexHumanRig.createHumanRig({ isPlayer: false, role });
+    // -----------------------------------------------------------------------
+    // 교체 가능한 GLB 적 모델 (models/enemies/models.json). 준비되기 전이나 실패 시에는 기존 도형 모델을 쓴다.
+    // -----------------------------------------------------------------------
+    const enemyModels = { cfg: null, templates: {}, frustum: new THREE.Frustum(), vp: new THREE.Matrix4() };
+    let maxActiveBots = MAX_ACTIVE_3D_BOTS;
+
+    function currentEnemyQuality() {
+      const q = enemyModels.cfg.quality;
+      return q[getEnemyQuality ? getEnemyQuality() : 'high'] || q.high;
+    }
+    // 역할마다 여러 외형(variants)을 차례로 돌려 써서 같은 얼굴이 몰리지 않게 한다. 불러오지 못한 모델은 건너뛴다
+    const variantTurn = {};
+    const demonOf = v => (v.model.startsWith('demon:') && window.ApexDemonRig ? v.model.slice(6) : null); // 코드로 만든 악마
+    function pickEnemyVariant(role) {
+      const rc = enemyModels.cfg && enemyModels.cfg.roles[role];
+      if (!rc) return null;
+      const list = (rc.variants || [rc]).filter(v => enemyModels.templates[v.model] || demonOf(v));
+      if (!list.length) return null;
+      variantTurn[role] = (variantTurn[role] || 0) + 1;
+      return list[(variantTurn[role] - 1) % list.length];
+    }
+    function createEnemyRig(role) {
+      const rc = pickEnemyVariant(role), tpl = rc && enemyModels.templates[rc.model], demon = rc && demonOf(rc);
+      if (demon) return Object.assign(window.ApexDemonRig.createDemon(demon, { scale: rc.scale || 1, tint: rc.tint }), { enemyKind: rc.kind });
+      if (tpl) {
+        try { return Object.assign(window.ApexEnemyRig.createEnemy(tpl, { role, tint: rc.tint, scale: rc.scale, mask: rc.mask, melee: rc.melee }), { enemyKind: rc.kind }); }
+        catch (err) { console.warn('[적 모델] 생성 실패, 기존 모델 사용:', err); delete enemyModels.templates[rc.model]; }
+      }
+      return window.ApexHumanRig.createHumanRig({ isPlayer: false, role });
+    }
+    function disposeEnemyRig(rig) {
+      if (rig.isGlb) { rig.dispose(); return; }
+      if (rig.root.parent) rig.root.parent.remove(rig.root);
+      rig.root.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    }
+    const HEAD_HIT_SCALE = 1.3;
+    // 같은 적의 머리와 몸통·팔 판정이 겹치면 머리를 우선한다. 먼저 닿은 몸통보다 0.7m 넘게 뒤에 있는 머리는 가려진 것으로 본다
+    function preferHead(hit, hits) { const e = hit.object.userData.enemyRef; return hit.object.userData.isHead ? hit : (hits.find(h => h.object.userData.isHead && h.object.userData.enemyRef === e && h.distance - hit.distance < 0.7 * ((e.rig && e.rig.stature) || 1)) || hit); }
+    function attachRigToSlot(bot, rig) {
+      Object.assign(bot, {
+        rig, root: rig.root, bodyMesh: rig.bodyMesh, torsoMat: rig.torsoMat, headMesh: rig.headMesh,
+        flashMesh: rig.flashMesh, laserBeam: rig.laserBeam
+      });
+      enemyAI.assign(bot, rig.enemyKind);
+      // 머리 판정이 보이는 머리보다 작아 정조준해도 빗나가던 문제: 머리 구만 키운다
+      (rig.hitParts || [rig.bodyMesh, rig.headMesh]).forEach(m => { if (m.userData.isHead) m.scale.setScalar(HEAD_HIT_SCALE); m.userData.enemyRef = bot; enemyHitMeshes.push(m); });
+    }
+    // 종류별 이름과 체력 배수. 가상 적(vBot)의 체력은 배수를 곱하기 전 값이다
+    function applyKind(bot) {
+      const mul = bot.K && !bot.isHvt ? bot.K.hp : 1, vb = bot.vBot;
+      bot.hpMul = mul; bot.hp = vb.hp * mul; bot.maxHp = vb.maxHp * mul;
+      if (bot.K && !bot.isHvt) bot.roleLabel = bot.K.label;
+    }
+    // 전투 중에도 안전하게 외형만 바꾼다 (체력·위치·AI 상태는 유지)
+    function swapEnemyRigs() {
+      enemyHitMeshes.length = 0;
+      enemies.forEach(bot => {
+        if (bot.isBoss) { bot.rig.hitParts.forEach(m => enemyHitMeshes.push(m)); return; }
+        const old = bot.rig, rig = createEnemyRig(bot.rigRole);
+        rig.root.position.copy(old.root.position); rig.root.quaternion.copy(old.root.quaternion);
+        rig.root.scale.copy(old.root.scale); rig.root.visible = old.root.visible;
+        disposeEnemyRig(old); enemyGroup.add(rig.root); attachRigToSlot(bot, rig);
+        if (bot.alive && bot.vBot) { applyKind(bot); restTint(bot); }
+      });
+    }
+    async function loadEnemyModels() {
+      const api = window.ApexEnemyRig;
+      if (!api || !THREE.GLTFLoader || !THREE.SkeletonUtils) return false;
+      try {
+        const cfg = await api.loadConfig(), templates = {};
+        enemyModels.cfg = cfg;
+        const q = currentEnemyQuality(), ids = [...new Set(Object.values(cfg.roles).flatMap(r => (r.variants || [r]).map(v => v.model)))].filter(id => id !== api.LEGACY && !id.startsWith('demon:'));
+        await Promise.all(ids.map(async id => {
+          try {
+            if (!cfg.models[id]) throw new Error('models.json 에 등록되지 않은 모델');
+            templates[id] = await api.loadTemplate(cfg.models[id], q);
+          } catch (err) { console.warn(`[적 모델] "${id}" 를 불러오지 못해 기존 모델을 씁니다:`, err); }
+        }));
+        enemyModels.templates = templates;
+        setEnemyQuality(); swapEnemyRigs();
+        return Object.keys(templates).length > 0;
+      } catch (err) { console.warn('[적 모델] 설정을 읽지 못해 기존 모델을 씁니다:', err); return false; }
+    }
+    function setEnemyQuality() {
+      if (!enemyModels.cfg) return;
+      const q = currentEnemyQuality();
+      Object.values(enemyModels.templates).forEach(t => { t.quality = q; });
+      maxActiveBots = Math.min(MAX_ACTIVE_3D_BOTS, q.maxEnemies);
+    }
+    function poseEnemy(e, opts) {
+      if (e.rig.isGlb) e.rig.setPose(opts.pose, opts);
+      else window.ApexHumanRig.animateHumanRig(e.rig, e.stridePhase, opts);
+    }
+
+    function createPooledRigSlot(role = 'assault', rig = createEnemyRig(role)) {
       rig.root.visible = false;
       enemyGroup.add(rig.root);
       const st = ROLE_STATS[role] || ROLE_STATS.assault;
       const bot = {
-        rig, role, rigRole: role, roleLabel: st.label, root: rig.root, bodyMesh: rig.bodyMesh, torsoMat: rig.torsoMat, headMesh: rig.headMesh,
-        flashMesh: rig.flashMesh, laserBeam: rig.laserBeam, stridePhase: Math.random() * 6.28, moveSpd: 0, recoilAnim: 0,
+        role, rigRole: role, roleLabel: st.label, stridePhase: Math.random() * 6.28, moveSpd: 0, recoilAnim: 0,
         aimCharge: 0, baseSpd: st.spd, attackRange: st.range, bulletDmg: st.dmg, bounty: st.pts,
         hp: st.hp, maxHp: st.hp, alive: false, dying: false, respawnTimer: 0, fallTimer: 0,
         hitFlash: 0, flinchTimer: 0, flinchSide: 1, headFlinch: 0,
@@ -1089,11 +1360,7 @@
         patrolPts: [], patrolIdx: 0, fireCd: 0.9 + Math.random() * 1.1, flashTimer: 0, strafeDir: Math.random() < 0.5 ? 1 : -1
       };
       // Register ALL 23 exact per-bone anatomical hitboxes (head, helmet, jaw, chest, pelvis, arms, hands, thighs, shins, boots!)
-      const parts = rig.hitParts || [rig.bodyMesh, rig.headMesh];
-      parts.forEach(m => {
-        m.userData.enemyRef = bot;
-        enemyHitMeshes.push(m);
-      });
+      attachRigToSlot(bot, rig);
       enemies.push(bot);
       return bot;
     }
@@ -1105,13 +1372,14 @@
       slot.role = vb.role;
       slot.roomId = vb.roomId ?? -1;
       slot.isHvt = !!vb.isHvt;
-      slot.roleLabel = vb.isHvt ? '★ VIP 지휘관' : st.label;
+      slot.wasSummoned = !!vb.summoned;
+      slot.roleLabel = vb.isHvt ? (vb.label || '★ VIP 지휘관') : st.label;
       slot.baseSpd = vb.isHvt ? 3.2 : st.spd;
       slot.attackRange = st.range;
       slot.bulletDmg = vb.isHvt ? 11 : st.dmg;
       slot.bounty = vb.isHvt ? 120 : st.pts;
-      slot.hp = vb.hp;
-      slot.maxHp = vb.maxHp;
+      enemyAI.assign(slot, slot.rig.enemyKind); skills.clear(slot);
+      applyKind(slot);
       slot.stunTimer = vb.stunTimer || 0;
       slot.garrisonIdx = vb.garrisonIdx ?? -1;
       slot.alive = true;
@@ -1122,7 +1390,9 @@
       slot.headFlinch = 0;
       slot.aimCharge = 0;
       if (slot.rig && slot.rig.helmetGroup) slot.rig.helmetGroup.visible = true;
+      if (slot.rig && slot.rig.isGlb) slot.rig.reset();
       slot.fireCd = 0.65 + Math.random() * 0.9;
+      slot.losCached = false; slot.losTimer = Math.random() * 0.1;
       slot.knockVel.set(0, 0, 0);
       slot.pos.set(vb.x, vb.y, vb.z);
       slot.spawnPos.set(vb.x, vb.y, vb.z);
@@ -1145,7 +1415,7 @@
           slot.vBot.x = slot.pos.x;
           slot.vBot.y = slot.pos.y;
           slot.vBot.z = slot.pos.z;
-          slot.vBot.hp = slot.hp;
+          slot.vBot.hp = slot.hp / (slot.hpMul || 1);
           slot.vBot.stunTimer = slot.stunTimer;
         }
         slot.vBot.boundSlot = null;
@@ -1158,6 +1428,7 @@
 
     function populateWorldBots() {
       worldBots.length = 0;
+      if (arenaSystem && arenaSystem.isStage) return; // 스테이지는 방에 들어갈 때 stage-run.js 가 적을 부른다
       const roles = ['assault', 'assault', 'assault', 'rusher', 'rusher', 'sniper', 'heavy'];
       let seed = 1337;
       const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -1271,7 +1542,7 @@
             if (!vb.alive) continue;
             if (vb.boundSlot && vb.boundSlot.alive) {
               vb.x = vb.boundSlot.pos.x; vb.y = vb.boundSlot.pos.y; vb.z = vb.boundSlot.pos.z;
-              vb.hp = vb.boundSlot.hp;
+              vb.hp = vb.boundSlot.hp / (vb.boundSlot.hpMul || 1);
             }
             const distC = Math.hypot(vb.x, vb.z);
             if (distC > bzRadius) {
@@ -1282,7 +1553,7 @@
               }
               const stormDmg = (bzDps || 4) * 2.4 * stepDt;
               vb.hp -= stormDmg;
-              if (vb.boundSlot && vb.boundSlot.alive) vb.boundSlot.hp = vb.hp;
+              if (vb.boundSlot && vb.boundSlot.alive) vb.boundSlot.hp = vb.hp * (vb.boundSlot.hpMul || 1);
               if (vb.hp <= 0) {
                 vb.alive = false; vb.hp = 0; changed = true;
                 if (vb.boundSlot) {
@@ -1318,10 +1589,14 @@
       }
 
       const freeSlots = [];
+      let busySlots = 0;
       for (let i = 0; i < enemies.length; i++) {
+        if (enemies[i].isBoss) continue;
         if (!enemies[i].alive && !enemies[i].dying) freeSlots.push(enemies[i]);
+        else if (enemies[i].alive) busySlots++;
       }
-      if (!freeSlots.length) return;
+      let openSlots = Math.min(freeSlots.length, maxActiveBots - busySlots); // 저사양에서는 동시 인원을 줄인다
+      if (openSlots <= 0) return;
 
       const candidates = [];
       for (let i = 0; i < worldBots.length; i++) {
@@ -1340,9 +1615,10 @@
       }
       candidates.sort((a, b) => a.dSq - b.dSq);
       // Match each virtual bot to a free 3D rig of its EXACT archetype role (Assault/Rusher/Sniper/Heavy)!
-      for (let i = 0; i < candidates.length && freeSlots.length > 0; i++) {
+      for (let i = 0; i < candidates.length && openSlots > 0; i++, openSlots--) {
         const vb = candidates[i].vb;
-        let slotIdx = freeSlots.findIndex(sl => sl.rigRole === vb.role);
+        let slotIdx = vb.kind ? freeSlots.findIndex(sl => sl.rig.enemyKind === vb.kind) : -1; // 스테이지는 종류까지 지정한다
+        if (slotIdx < 0) slotIdx = freeSlots.findIndex(sl => sl.rigRole === vb.role);
         if (slotIdx < 0) slotIdx = 0;
         const chosenSlot = freeSlots.splice(slotIdx, 1)[0];
         bindVirtualBotToSlot(chosenSlot, vb);
@@ -1518,58 +1794,40 @@
       });
     }
 
+    // 도시 맵의 총기 상자 위치 (중심가)
     const LOOT_SPOTS = [
       [ 20,  20], [-20, -20], [ 34, -22], [-34,  22],
       [ 66,  36], [ 66, -36], [-66,  40], [-66, -40],
       [ 36,  72], [-36,  72], [ 40, -72], [-40, -72],
-      [ 96,  86], [-96,  86], [ 96, -86], [-96, -86],
-      [ 72,   0], [-72,   0] // Top of the 2nd-floor Sniper Watchtowers!!
+      [ 96,  86], [-96,  86], [ 96, -86], [-96, -86]
     ];
 
-    function rollDropWeaponId() {
-      const pool = weaponsHD.WEAPON_CATALOG.filter(w => w.dropWeight > 0);
-      const total = pool.reduce((s, w) => s + w.dropWeight, 0);
-      let r = Math.random() * total;
-      for (let i = 0; i < pool.length; i++) { r -= pool[i].dropWeight; if (r <= 0) return pool[i].id; }
-      return pool[0].id;
-    }
-
-    function createSingleDrop(x, z, weaponId) {
-      const meta = weaponsHD.WEAPON_CATALOG[weaponId];
-      const col = meta.rarityColor || 0x38bdf8;
-      const floorY = arenaSystem ? arenaSystem.getFloorHeightAt(x, z, 6.0).y : 0;
-      const root = new THREE.Group();
-      root.position.set(x, floorY, z);
-
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.65, 0.92, 24),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
-      );
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; root.add(ring);
-
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.28, 4.2, 10, 1, true),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false })
-      );
-      beam.position.y = 2.1; root.add(beam);
-
-      const modelGrp = weaponsHD.createPickupMesh(weaponId);
-      modelGrp.scale.setScalar(1.85); modelGrp.position.set(0, 0.85, 0); root.add(modelGrp);
-
-      dropGroup.add(root);
-      groundDrops.push({ weaponId, root, modelGrp, pos: new THREE.Vector3(x, floorY + 0.85, z), active: true, respawnTimer: 0 });
+    function placeGunChests() {
+      if (arenaSystem && arenaSystem.isStage) { stage.placeChests(); return; }
+      if (arenaSystem && arenaSystem.isSector8) {
+        const sp = arenaSystem.getPlayerSpawn(), h = sp.heading;
+        loot.addChest(sp.x + Math.sin(h) * 6 + Math.cos(h) * 3.6, sp.z + Math.cos(h) * 6 - Math.sin(h) * 3.6, h + Math.PI);
+        arenaSystem.getRooms().forEach(rm => { if (rm.id > 0) loot.addChest(rm.cx - 4, rm.cz - 4, Math.random() * 6.28); });
+        return;
+      }
+      const R = arenaSystem ? arenaSystem.ARENA_RADIUS : 720;
+      loot.addChest(-3.6, R - 63, 0); // 시작 지점 바로 앞
+      LOOT_SPOTS.forEach(([x, z]) => loot.addChest(x, z, Math.random() * 6.28));
+      [0.45, 0.72].forEach((q, k) => { for (let i = 0; i < 8; i++) { const a = (i + k * 0.5) / 8 * Math.PI * 2; loot.addChest(Math.cos(a) * R * q, Math.sin(a) * R * q, -a); } });
     }
 
     function buildShootingTargets() {
       while (targetGroup.children.length) targetGroup.remove(targetGroup.children[0]);
+      enemies.forEach(e => disposeEnemyRig(e.rig));
       while (enemyGroup.children.length) enemyGroup.remove(enemyGroup.children[0]);
       while (dropGroup.children.length) dropGroup.remove(dropGroup.children[0]);
       targets.length = 0; hitMeshes.length = 0;
       enemies.length = 0; enemyHitMeshes.length = 0;
-      groundDrops.length = 0; supplyDrops.length = 0; nearestDrop = null;
+      supplyDrops.length = 0; loot.clear(); enemyAI.clear();
 
       // 1) Interactive Targets around Arena (Urban Warzone only — Sector-8 has its own 8 bespoke rooms!)
-      if (!arenaSystem || !arenaSystem.isSector8) {
+      const isStageMap = !!(arenaSystem && arenaSystem.isStage);
+      if (!isStageMap && (!arenaSystem || !arenaSystem.isSector8)) {
         for (let i = -2; i <= 2; i++) addTarget('bullseye', i * 4.5, 0, -44, 0);
         for (let i = -1; i <= 1; i++) addTarget('steel', i * 6.0, 0, -54, 0);
         addTarget('barrel', -13, 0, -48, 0); addTarget('barrel', 13, 0, -48, 0);
@@ -1591,32 +1849,28 @@
       for (let i = 0; i < MAX_ACTIVE_3D_BOTS; i++) {
         createPooledRigSlot(poolRoles[i % poolRoles.length]);
       }
-      if (!arenaSystem || !arenaSystem.isSector8) setupBreachBeacon();
+      if (!isStageMap && (!arenaSystem || !arenaSystem.isSector8)) setupBreachBeacon();
       else if (breachOp.beaconGrp) breachOp.beaconGrp.visible = false;
 
-      // 3) Weapons & Ammo are 100% purchased via [B] Armory Points Shop (No free map weapon drops!)
+      // 3) 총기 상자: 시작 지점과 각 구역 (적을 처치해도 총이 떨어진다)
+      placeGunChests();
       // 4) 6 Tactical Medkit / Armor Crates around Cover (HP & Armor ONLY — Ammo must be bought with Points!)
-      if (!arenaSystem || !arenaSystem.isSector8) {
+      if (isStageMap) { /* 회복품은 의무실과 방 클리어 보상으로만 나온다 */ }
+      else if (!arenaSystem || !arenaSystem.isSector8) {
         [[18, -18], [-18, 18], [58, 0], [-58, 0], [0, 62], [0, -76]].forEach(([x, z]) => spawnSupplyCrate(x, z, false));
       } else if (arenaSystem.getRooms) {
         arenaSystem.getRooms().forEach(rm => spawnSupplyCrate(rm.cx + 3.5, rm.cz + 3.5, false));
       }
     }
 
-    function pickupNearestWeapon() {
-      if (!fps.active || !nearestDrop || !nearestDrop.active) return false;
-      const wId = nearestDrop.weaponId;
-      const meta = weaponsHD.WEAPON_CATALOG[wId];
-      const alreadyOwned = fps.ownedWeapons.has(wId);
+    // 총을 손에 든다. 같은 종류를 이미 갖고 있었다면 이전 등급·스킬을 돌려준다
+    function takeGun(wId, gun) {
+      const old = fps.ownedWeapons.has(wId) ? { wId, gun: fps.guns[wId] } : null;
       fps.ownedWeapons.add(wId);
-      fps.reserves[wId] = Math.min(meta.maxReserve, fps.reserves[wId] + meta.magSize * 2);
-
-      nearestDrop.active = false; nearestDrop.root.visible = false; nearestDrop.respawnTimer = 45.0; nearestDrop = null;
-      playReloadStageSfx(3);
+      fps.guns[wId] = window.ApexWeaponSkills.copyGun(gun); skills.learn(gun);
+      fps.mags[wId] = getWeaponMods(wId).magSize;
       equipWeapon(wId, true);
-      if (showToast) showToast(alreadyOwned ? `[${meta.num}] ${meta.name} 탄약 보충!` : `무기 획득! [${meta.num}] ${meta.name} 장착!`);
-      const pEl = document.getElementById('fps-pickup-prompt'); if (pEl) pEl.classList.remove('show');
-      return true;
+      return old;
     }
 
     /* -----------------------------------------------------------------------
@@ -1632,9 +1886,9 @@
     ];
 
     const _projV = new THREE.Vector3();
-    function spawnDamageNumber(worldPos, dmg, isHead = false, isKill = false) {
+    function spawnDamageNumber(worldPos, dmg, isHead = false, isKill = false, color = '', isCrit = false) {
       const layer = document.getElementById('fps-dmg-layer');
-      if (!layer || !worldPos) return;
+      if (!layer || !worldPos || (color && layer.childElementCount > 26)) return;
       _projV.copy(worldPos);
       _projV.y += 0.22;
       _projV.project(camera);
@@ -1645,9 +1899,11 @@
       el.className = 'dmg-float' + (isHead ? ' crit' : '') + (isKill ? ' kill' : '');
       el.textContent = isKill
         ? (isHead ? `☠ ${Math.round(dmg)}!` : `☠ ${Math.round(dmg)}`)
-        : (isHead ? `✦ ${Math.round(dmg)}!` : `${Math.round(dmg)}`);
+        : (isHead ? `헤드샷 ${Math.round(dmg)}!` : `${Math.round(dmg)}`);
       el.style.left = `${sx.toFixed(1)}px`;
       el.style.top = `${sy.toFixed(1)}px`;
+      if (color && !isKill) { el.style.color = color; el.classList.add('skill'); }
+      if (isCrit) { el.classList.add('lucky'); el.textContent = `${isHead ? '헤드샷 ' : ''}치명타 ${Math.round(dmg)}!`; }
       layer.appendChild(el);
       setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 640);
     }
@@ -1821,7 +2077,7 @@
       fps.utilities.c4--;
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
       const envT = getWorldRaycastTargets ? getWorldRaycastTargets() : [];
-      const hits = envT.length ? raycaster.intersectObjects(envT, false) : [];
+      const hits = envT.length ? hitWalls(raycaster, envT) : [];
       let plantPos;
       if (hits.length && hits[0].distance <= 11.0) {
         plantPos = hits[0].point.clone().addScaledVector(raycaster.ray.direction, -0.08);
@@ -1864,9 +2120,15 @@
     }
 
     function triggerKnifeSlash() {
-      if (!fps.active || fps.armoryOpen || fps.knifeCd > 0) return false;
-      fps.knifeCd = 0.42;
-      fps.knifeTimer = 0.24;
+      if (!fps.active || fps.armoryOpen || fps.paused || fps.deathCineTimer > 0 || fps.knifeCd > 0) return false;
+      fps.knifeCd = KNIFE_CD;
+      fps.knifeTimer = KNIFE_SWING; fps.knifeDir = -fps.knifeDir;
+      return knifeStrike({ dmg: KNIFE_DMG, range: 3.6, cone: 0.45, name: '전술 나이프' });
+    }
+    const KNIFE_CD = 0.8, KNIFE_SWING = 0.34; // 나이프를 다시 휘두르기까지의 시간과 한 번 휘두르는 동작 시간 (초)
+    const KNIFE_DMG = 45; // 나이프 1회 피해. 일반 적은 2번, 중장갑은 4번 베어야 쓰러진다
+    // 앞쪽 부채꼴을 베는 근접 공격. 나이프와 쌍검이 같이 쓴다
+    function knifeStrike({ dmg, range, cone, name }) {
       fps.fovKick = Math.min(10, fps.fovKick + 4.5);
       if (sfx) sfx.playKnifeSlash();
 
@@ -1896,8 +2158,9 @@
         const eCenter = new THREE.Vector3(e.pos.x, e.pos.y + 1.15, e.pos.z);
         const toE = eCenter.sub(fps.pos);
         const dist = toE.length();
-        if (dist <= 3.6 && toE.normalize().dot(fwd) > 0.45) {
-          damageEnemy(e, 125, false, new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z), false, fwd, 14.0, '전술 나이프');
+        const size = Math.max(0, ((e.rig && e.rig.stature) || 1) - 1) * 1.6; // 덩치가 큰 적은 몸통 두께만큼 더 멀리서 닿는다
+        if (dist <= range + size && toE.normalize().dot(fwd) > cone && (!fps.dual || !wallBetween(fps.pos, new THREE.Vector3(e.pos.x, e.pos.y + 1.15, e.pos.z)))) {
+          damageEnemy(e, dmg, false, new THREE.Vector3(e.pos.x, e.pos.y + 1.2, e.pos.z), false, fwd, 14.0, name);
           hitAny = true;
         }
       }
@@ -1905,9 +2168,9 @@
         const rCenter = new THREE.Vector3(mpRival.pos.x, mpRival.pos.y + 1.15, mpRival.pos.z);
         const toR = rCenter.sub(fps.pos);
         if (toR.length() <= 3.6 && toR.normalize().dot(fwd) > 0.45) {
-          if (sfx) sfx.playHit('headshot');
-          flashHitMarker(true);
-          if (onHitRival) onHitRival(110, true);
+          if (sfx) sfx.playHit('hit');
+          flashHitMarker(false);
+          if (onHitRival) onHitRival(KNIFE_DMG, false);
           hitAny = true;
         }
       }
@@ -1966,7 +2229,7 @@
       const distToCam = pos.distanceTo(camera.position);
       fps.camShake = Math.min(0.45, fps.camShake + Math.max(0.04, (1.0 - distToCam / 95) * 0.38));
       blastLight.position.set(pos.x, pos.y + 2.2, pos.z); blastLight.intensity = 18.0; blastLightTimer = 0.28;
-      playExplosionSfx(distToCam);
+      playExplosionSfx(distToCam, pos);
 
       if (pos.y <= 0.8 && getRoadPuddleWetness(pos.x, pos.z) > 0.14) {
         spawnWaterSplash(new THREE.Vector3(pos.x, 0.05, pos.z), 3.0);
@@ -2018,12 +2281,12 @@
       if (triggerChain && !fromEnemy) {
         targets.forEach(t => { if (t.knocked) return; const wp = new THREE.Vector3(); t.hitMesh.getWorldPosition(wp); if (wp.distanceTo(pos) <= radius) damageTarget(t, 190, wp, false); });
         if (!skipEnemies) {
-          enemies.forEach(e => { if (!e.alive) return; if (e.pos.distanceTo(pos) <= radius) damageEnemy(e, 240, false, pos); });
+          enemies.forEach(e => { if (!e.alive) return; if (e.pos.distanceTo(pos) <= radius) { const dealt = damageEnemy(e, opts.damage || 240, false, pos); if (opts.onHit) opts.onHit(e, dealt); } });
         }
         if (combatDirector) {
           const re = combatDirector.getRadarEntities();
           re.pursuitCars.forEach(pc => { if (pc.alive && pc.pos.distanceTo(pos) <= radius + 2) combatDirector.damagePursuitCar(pc, 220, pos); });
-          if (re.boss && re.boss.alive && re.boss.pos.distanceTo(pos) <= radius + 12) combatDirector.damageBoss(320, false, pos);
+          if (re.boss && re.boss.alive && re.boss.pos.distanceTo(pos) <= radius + 12) hitBossCopter(320, false, pos);
         }
       }
     }
@@ -2049,7 +2312,7 @@
     }
 
     function spawnSurfaceImpact(pos, surfaceMat, worldNormal) {
-      playSurfaceImpactSfx(surfaceMat);
+      playSurfaceImpactSfx(surfaceMat, pos);
       if (surfaceMat === 'metal') {
         for (let i = 0; i < 7; i++) {
           const sm = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffe07d }));
@@ -2100,7 +2363,7 @@
       head.rotation.x = Math.PI / 2; head.position.z = 0.24;
       const body = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.52, 8), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7 }));
       body.rotation.x = Math.PI / 2;
-      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 8), new THREE.MeshBasicMaterial({ color: 0xffaa33, blending: THREE.AdditiveBlending }));
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 8), new THREE.MeshBasicMaterial({ color: 0xffaa33, blending: THREE.AdditiveBlending, depthWrite: false }));
       flame.rotation.x = -Math.PI / 2; flame.position.z = -0.44;
       g.add(head, body, flame); return g;
     }
@@ -2216,7 +2479,7 @@
         shrapnel.push({ mesh: m, vel, life: 0.52 + Math.random() * 0.34 });
       }
       for (let i = 0; i < sparkN; i++) {
-        const sm = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: isHead ? 0xffffff : 0xffd166 }));
+        const sm = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: isHead ? 0xffffff : 0xffd166, depthWrite: false }));
         sm.scale.set(1.6, 1.6, 2.6);
         sm.position.copy(pos);
         const ang = Math.random() * Math.PI * 2;
@@ -2252,12 +2515,12 @@
     }
 
     function damagePlayer(amount, tSec, attackerPos = null) {
-      if (!fps.active || fps.dashInvuln > 0) return;
+      if (!fps.active || fps.dashInvuln > 0 || fps.stealth || fps.hp <= 0) return; // 이미 쓰러졌으면 같은 순간의 다음 피격이 되살리지 않게 한다
       fps.lastDamageTime = tSec;
       fps.damageFlash = 1.0;
       fps.camShake = Math.min(0.28, fps.camShake + 0.10);
       if (attackerPos) showDirectionalDamage(attackerPos);
-      playHitSfx('hurt');
+      playHitSfx('hurt', attackerPos);
       if (fps.armor > 0) {
         const absorb = Math.min(fps.armor, Math.ceil(amount * 0.65));
         fps.armor -= absorb;
@@ -2302,12 +2565,19 @@
       updateFPSHud();
     }
 
-    function damageEnemy(bot, dmg, isHead, hitPoint, isRoadkill = false, hitDir = null, knockForce = 6.5, sourceName = '', hitZone = 'chest') {
-      if (!bot.alive) return;
+    function damageEnemy(bot, dmg, isHead, hitPoint, isRoadkill = false, hitDir = null, knockForce = 6.5, sourceName = '', hitZone = 'chest', fx = null) {
+      if (!bot.alive) return 0;
       const reconBonus = fps.reconTimer > 0 ? 1.15 : 1.0;
       const zoneMult = isHead ? 2.5 : (hitZone === 'arm' ? 0.85 : (hitZone === 'leg' ? 0.80 : 1.0));
-      const finalDmg = Math.round(dmg * zoneMult * reconBonus);
+      if (bot.isBoss && stage.bossGuard()) return 0; // 등장·페이즈 전환 중에는 무적
+      const critMul = fx && fx.quiet ? 1 : stage.rollCrit(), isCrit = critMul > 1;
+      const finalDmg = Math.max(1, Math.round(dmg * zoneMult * reconBonus * critMul * skills.amp(bot) * fps.dmgMul));
+      heroes.onDamage(Math.min(finalDmg, bot.hp)); if (bot.hp <= finalDmg) heroes.onKill(isHead);
       bot.hp -= finalDmg;
+      if (fx && fx.quiet && bot.hp > 0) { // 스킬의 2차 피해는 숫자만 띄운다
+        spawnDamageNumber(new THREE.Vector3(bot.pos.x, bot.pos.y + 1.2, bot.pos.z), finalDmg, false, false, fx.color);
+        return finalDmg;
+      }
 
       // VISCERAL HIT-FLINCH + PHYSICAL STAGGER + BLOOD/KEVLAR SPARK BURST!
       bot.hitFlash = 0.14;
@@ -2318,6 +2588,7 @@
       if (hitDir) {
         bot.knockVel.x += hitDir.x * knockForce;
         bot.knockVel.z += hitDir.z * knockForce;
+        bot.knockVel.clampLength(0, 34 / ((bot.rig && bot.rig.mass) || 1)); // 산탄이 겹쳐도 과하게 날아가지 않게, 큰 괴물은 덜 밀리게
       }
       const popPt = hitPoint ? hitPoint.clone() : new THREE.Vector3(bot.pos.x, bot.pos.y + (isHead ? 1.65 : 1.15), bot.pos.z);
       spawnImpactBurst(popPt, hitDir, isHead, bot.hp <= 0);
@@ -2330,7 +2601,7 @@
         if (isHead && bot.rig && bot.rig.helmetGroup) {
           bot.rig.helmetGroup.visible = false;
           spawnFlyingHelmet(bot.pos, hitDir, bot.isHvt || bot.role === 'heavy');
-          if (sfx && sfx.playHelmetPop) sfx.playHelmetPop();
+          if (sfx && sfx.playHelmetPop) sfx.playHelmetPop(heardAt(bot.pos));
         }
         // True Physics Ragdoll Launch Velocity & Spin from Killing Ballistic Momentum!
         const launch = Math.min(22, Math.max(5.5, knockForce * 1.28));
@@ -2367,9 +2638,9 @@
         fps.sessionScore += pts;
         if (onAwardPoints) onAwardPoints(pts);
 
-        spawnDamageNumber(popPt, finalDmg, isHead, true);
+        spawnDamageNumber(popPt, finalDmg, isHead, true, '', isCrit);
         spawnEnemyShatter(bot.pos, hitDir);
-        if (sfx && sfx.playKillStreak) sfx.playKillStreak(fps.killStreakCount, isHead);
+        if (sfx && sfx.playKillStreak) { const at = heardAt(bot.pos); sfx.playKillStreak(fps.killStreakCount, isHead, at); sfx.playEnemyDie(bot.isBoss ? 'BOSS' : (bot.rig && bot.rig.enemyKind), at); }
         else if (sfx) sfx.playHit(isHead ? 'headshot' : 'kill');
         else playKillChimeSfx(isHead);
         flashHitMarker(isHead ? 'headkill' : 'kill');
@@ -2378,7 +2649,8 @@
         else if (fps.killStreakCount === 3) popKillBanner('TRIPLE KILL!', true);
         else if (fps.killStreakCount === 2) popKillBanner('DOUBLE KILL!', isHead);
         else if (isHead) popKillBanner('✦ HEADSHOT!', true);
-        spawnSupplyCrate(bot.pos.x, bot.pos.z, true);
+        if (stage.active) { if (bot.isBoss) { bot.ragVel.set(0, 1.5, 0); bot.ragAngX = -2.2; } stage.onKill(bot); } // 처치로는 체력을 얻지 못한다: 회복 상자를 떨어뜨리지 않는다
+        if (!fps.pvpDuelMode) { if (!bot.isBoss) loot.onKill(bot); skills.onKill(bot); if (bot.kind === 'bomber') explodeBomber(bot); }
 
         const wName = sourceName || (currentVM ? currentVM.meta.catLabel : '사격');
         const streakTag = fps.killStreakCount >= 5 ? ' · ACE!' : (fps.killStreakCount >= 2 ? ` · ${fps.killStreakCount}연속` : '');
@@ -2413,15 +2685,16 @@
           }
         }
       } else {
-        spawnDamageNumber(popPt, finalDmg, isHead, false);
+        spawnDamageNumber(popPt, finalDmg, isHead, false, '', isCrit);
         fps.impactFX = Math.min(1.0, fps.impactFX + (isHead ? 0.80 : 0.42));
         fps.fovKick = Math.min(16, fps.fovKick + (isHead ? 3.2 : 1.35));
         fps.camShake = Math.min(0.30, fps.camShake + (isHead ? 0.075 : 0.034));
         if (isHead) fps.hitStopTimer = Math.max(fps.hitStopTimer, 0.030);
-        playHitSfx(isHead ? 'headshot' : 'hit');
+        playHitSfx(isHead ? 'headshot' : 'hit', bot.pos);
         flashHitMarker(isHead ? 'head' : 'hit');
       }
       updateFPSHud();
+      return finalDmg;
     }
 
     function checkCarRoadkill(carPos, carSpeed) {
@@ -2440,6 +2713,7 @@
     }
 
     function damageTarget(t, dmg, hitPoint, allowChain = true) {
+      dmg *= fps.dmgMul;
       if (t.knocked) return;
       fps.combo = Math.min(20, fps.combo + 1); fps.comboTimer = 3.2;
       const mult = Math.min(5, 1 + Math.floor(fps.combo / 4));
@@ -2474,7 +2748,34 @@
     /* -----------------------------------------------------------------------
        6. FIRING & ARTICULATED LEFT-HAND RELOAD CHOREOGRAPHY (NO GHOST RELOAD!)
        ----------------------------------------------------------------------- */
+    // 벽·엄폐물 판정: 먼저 경계 구로 선 근처의 물체만 추린 뒤 정밀 검사한다 (결과는 전체 검사와 같음).
+    // 움직이는 문을 위해 경계는 0.25초마다 갱신하고 그 사이 이동분만큼 여유(2m)를 둔다.
+    const wallBounds = new WeakMap(), _wallC = new THREE.Vector3(), _wallNear = [];
+    function hitWalls(ray, targets) {
+      const now = performance.now(), o = ray.ray.origin, d = ray.ray.direction, far = ray.far;
+      _wallNear.length = 0;
+      for (let i = 0; i < targets.length; i++) {
+        const m = targets[i];
+        let b = wallBounds.get(m);
+        if (!b || now > b.until) {
+          const g = m.geometry;
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          _wallC.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld);
+          if (!b) wallBounds.set(m, b = {});
+          b.x = _wallC.x; b.y = _wallC.y; b.z = _wallC.z;
+          b.r = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis() + 2;
+          b.until = now + 250 + Math.random() * 60;
+        }
+        const x = b.x - o.x, y = b.y - o.y, z = b.z - o.z;
+        const t = Math.max(0, Math.min(far, x * d.x + y * d.y + z * d.z));
+        const px = x - d.x * t, py = y - d.y * t, pz = z - d.z * t;
+        if (px * px + py * py + pz * pz <= b.r * b.r) _wallNear.push(m);
+      }
+      return _wallNear.length ? ray.intersectObjects(_wallNear, false) : [];
+    }
+
     const raycaster = new THREE.Raycaster();
+    raycaster.layers.enable(1); // 저사양에서 그리지 않는 먼 소품(레이어 1)도 판정에는 포함
 
     function getWeaponMods(wId) {
       const meta = weaponsHD.WEAPON_CATALOG[wId] || weaponsHD.WEAPON_CATALOG[0];
@@ -2542,11 +2843,13 @@
     }
 
     function startReload() {
-      if (!currentVM || fps.reloading) return;
+      if (!currentVM || fps.reloading || fps.meleeOut || fps.dual) return;
       const wId = fps.weaponIdx;
       const mods = getWeaponMods(wId);
       if (fps.mags[wId] >= mods.magSize) return;
       // Free Unlimited Tactical Reserve Ammo (No annoying ammo buying — just crisp mag reload choreography!)
+      const thrown = skills.onReload(wId, fps.mags[wId], camera.position.clone().addScaledVector(camera.getWorldDirection(new THREE.Vector3()), 0.6), camera.getWorldDirection(new THREE.Vector3()));
+      if (thrown) { fps.mags[wId] = 0; fps.ammo = 0; fps.gunThrown = true; }
       fps.reloading = true;
       fps.reloadTimer = mods.reloadSec;
       fps.reloadStageFired = 0;
@@ -2719,6 +3022,9 @@
     }
 
     function resetRunState() {
+      heroes.reset();
+      if (fps.meleeOut) equipWeapon(fps.weaponIdx, true);
+      stage.stop(); fps.maxHp = 100;
       fps.hp = fps.maxHp; fps.armor = fps.maxArmor;
       fps.medkits = 3; fps.healCooldown = 0; fps.zoneOutside = false;
       fps.kills = 0; fps.sessionHits = 0; fps.sessionScore = 0;
@@ -2758,12 +3064,14 @@
       fps.mags = weaponsHD.WEAPON_CATALOG.map(w => w.magSize);
       fps.ammoPools = { light: 60, shell: 16, heavy: 8 };
       fps.reloading = false;
+      skills.reset();
       if (arenaSystem && arenaSystem.resetBlueZone) arenaSystem.resetBlueZone();
       equipWeapon(0, true);
       buildShootingTargets();
       const vig = document.getElementById('fps-damage-vignette'); if (vig) vig.style.opacity = '0';
       const btVig = document.getElementById('fps-bt-vignette'); if (btVig) btVig.classList.remove('active');
       const zVig = document.getElementById('fps-zone-vignette'); if (zVig) zVig.classList.remove('active');
+      if (arenaSystem && arenaSystem.isStage) stage.start();
       updateFPSHud();
     }
 
@@ -2841,12 +3149,13 @@
     // Rigid-Body Physics Impulse & ALL Sector-8 Interactive Gimmicks!
     // =========================================================================
     const _hitRay = new THREE.Raycaster();
+    _hitRay.layers.enable(1); // 저사양에서 그리지 않는 먼 소품(레이어 1)도 판정에는 포함
     const _hitNMat = new THREE.Matrix3();
 
     function resolveInstantShotRay({
       muzzlePos, origin, dir, damage, sfxType, isFirstPellet,
       knockForce, impulse, penetration, pierceLeft, ricochetsLeft, tracerColor,
-      envTargets, physMeshes, pursuitMeshes, bossMeshes, carObj, shotBatch
+      envTargets, physMeshes, pursuitMeshes, bossMeshes, carObj, shotBatch, wId = -1
     }) {
       let curOrig = origin.clone();
       let curDir = dir.clone().normalize();
@@ -2864,12 +3173,12 @@
 
         const rHits = (fps.pvpDuelMode && mpRival.active && mpRival.alive && mpRival.hitMeshes.length) ? _hitRay.intersectObjects(mpRival.hitMeshes, false) : [];
         const bHitsRaw = fps.pvpDuelMode ? [] : _hitRay.intersectObjects(enemyHitMeshes, false);
-        const bHit = bHitsRaw.find(bh => bh.object.userData.enemyRef && bh.object.userData.enemyRef.alive && !hitBotsThisRay.has(bh.object.userData.enemyRef));
+        const bHit0 = bHitsRaw.find(bh => bh.object.userData.enemyRef && bh.object.userData.enemyRef.alive && !hitBotsThisRay.has(bh.object.userData.enemyRef)), bHit = bHit0 && preferHead(bHit0, bHitsRaw);
         const pHits = pursuitMeshes.length ? _hitRay.intersectObjects(pursuitMeshes, false) : [];
         const gHits = bossMeshes.length ? _hitRay.intersectObjects(bossMeshes, false) : [];
         const tHits = _hitRay.intersectObjects(hitMeshes, false);
         const phHits = physMeshes.length ? _hitRay.intersectObjects(physMeshes, false) : [];
-        const eHits = envTargets.length ? _hitRay.intersectObjects(envTargets, false) : [];
+        const eHits = envTargets.length ? hitWalls(_hitRay, envTargets) : [];
         const cHits = (carObj && fps.active) ? _hitRay.intersectObject(carObj, true) : [];
 
         const candidates = [];
@@ -2915,9 +3224,10 @@
           if (!shotBatch.countedHit) { fps.shotsHit++; shotBatch.countedHit = true; }
           const isHead = !!h.object.userData.isHead;
           const zone = h.object.userData.hitZone || 'chest';
-          const willKill = botRef.hp - Math.round(curDmg * (isHead ? 2.5 : 1.0)) <= 0;
+          const willKill = botRef.hp - Math.round(curDmg * fps.dmgMul * (isHead ? 2.5 : 1.0)) <= 0;
           spawnImpactFlash(h.point, isHead, willKill);
-          damageEnemy(botRef, curDmg, isHead, h.point, false, curDir, knockForce, '', zone);
+          const dealt = damageEnemy(botRef, curDmg * (isHead ? skills.headMult(wId) : 1), isHead, h.point, false, curDir, knockForce, '', zone);
+          if (wId >= 0) skills.onHit(wId, botRef, dealt, isHead, h.point, shotBatch);
           if (prcLeft > 0) {
             prcLeft--;
             curDmg *= 0.82;
@@ -2948,7 +3258,7 @@
             break;
           }
         } else if (top.kind === 'pursuit' && combatDirector) {
-          const killed = combatDirector.damagePursuitCar(h.object.userData.pursuitRef, curDmg, h.point);
+          const killed = combatDirector.damagePursuitCar(h.object.userData.pursuitRef, curDmg * fps.dmgMul, h.point);
           flashHitMarker(killed ? 'kill' : 'hit');
           spawnImpactFlash(h.point, killed);
           spawnSurfaceImpact(h.point, 'metal', worldNormal);
@@ -2956,7 +3266,7 @@
         } else if (top.kind === 'boss' && combatDirector) {
           const weak = !!h.object.userData.isWeakpoint;
           if (!shotBatch.countedHit) { fps.shotsHit++; shotBatch.countedHit = true; }
-          combatDirector.damageBoss(curDmg, weak, h.point);
+          hitBossCopter(curDmg, weak, h.point);
           playHitSfx(weak ? 'headshot' : 'hit');
           flashHitMarker(weak ? 'head' : 'hit');
           spawnImpactFlash(h.point, weak);
@@ -3074,10 +3384,11 @@
       if (fps.mags[wId] <= 0) { startReload(); return; }
 
       const mods = getWeaponMods(wId);
-      fps.mags[wId]--;
+      const sm = skills.shotMods(wId, meta);
+      if (!sm.free) fps.mags[wId]--;
       fps.ammo = fps.mags[wId];
       fps.shotsFired++;
-      fps.fireCooldown = 60 / meta.rpm;
+      fps.fireCooldown = 60 / (meta.rpm * sm.rate);
       const recKick = meta.recoilKick * mods.recoilMult;
       const recPitch = meta.recoilPitch * mods.recoilMult;
 
@@ -3132,6 +3443,9 @@
       const bossM = combatDirector ? combatDirector.getBossHitMeshes() : [];
       const carObj = getCarObject ? getCarObject() : null;
 
+      // 유도탄: 조준선이 이미 적에 닿아 있으면 그대로 두고, 빗나갈 때만 가까운 적 쪽으로 휜다
+      const seek = sm.homing && !raycaster.intersectObjects(enemyHitMeshes, false).some(h => h.object.userData.enemyRef.alive) ? skills.homingTarget(aimOrigin, aimFwd) : null;
+
       if (meta.fireMode === 'projectile') {
         const aimTargets = envT.concat(physT, pursuitM, bossM, hitMeshes);
         const centerHits = aimTargets.length ? raycaster.intersectObjects(aimTargets, false) : [];
@@ -3139,12 +3453,16 @@
           ? centerHits[0].point.clone()
           : aimOrigin.clone().addScaledVector(aimFwd, 180);
         const baseDir = convergePoint.clone().sub(muzzleWorld).normalize();
-        const rMesh = createFlyingRocketMesh(); rMesh.position.copy(muzzleWorld); rMesh.lookAt(muzzleWorld.clone().add(baseDir));
-        scene.add(rMesh);
-        activeRockets.push({ mesh: rMesh, pos: muzzleWorld.clone(), vel: baseDir.multiplyScalar(142), life: 3.5, smokeAcc: 0, radius: meta.explosionRadius || 16 });
+        for (let k = 0; k <= sm.extra; k++) {
+          const dir = baseDir.clone(), off = k ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) * sm.spread : 0;
+          if (off) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), off);
+          const rMesh = createFlyingRocketMesh(); rMesh.position.copy(muzzleWorld); rMesh.lookAt(muzzleWorld.clone().add(dir)); scene.add(rMesh);
+          const main = k === 0;
+          activeRockets.push({ mesh: rMesh, pos: muzzleWorld.clone(), vel: dir.multiplyScalar(sm.homing ? 90 : 142), life: 3.5, smokeAcc: 0, radius: (meta.explosionRadius || 16) * (main ? 1 : 0.55), wId, homing: sm.homing, damage: 240 * sm.dmg * (main ? 1 : sm.extraDmg) });
+        }
       } else {
         const spread = (fps.ads ? meta.adsSpread : meta.spread) * mods.spreadMult;
-        const pellets = meta.pellets || 1;
+        const basePellets = meta.pellets || 1, pellets = basePellets + sm.extra;
         const impulseMap = { barrett: 290, ar: 96, pistol: 64, shotgun: 68 };
         const penMap = { barrett: 2, ar: 1, pistol: 0, shotgun: 0 };
         const pierceMap = { barrett: 2, ar: 0, pistol: 0, shotgun: 0 };
@@ -3154,14 +3472,16 @@
         const shotBatch = { playedSfx: false };
 
         for (let p = 0; p < pellets; p++) {
-          const offX = (Math.random() - 0.5) * spread;
-          const offY = (Math.random() - 0.5) * spread;
-          const dir = aimFwd.clone().addScaledVector(camRight, offX).addScaledVector(camUp, offY).normalize();
+          const extra = p >= basePellets, wide = spread + (extra ? sm.spread : 0);
+          const offX = (Math.random() - 0.5) * wide;
+          const offY = (Math.random() - 0.5) * wide;
+          const dir = (seek ? seek.dir : aimFwd).clone().addScaledVector(camRight, offX).addScaledVector(camUp, offY).normalize();
           resolveInstantShotRay({
             muzzlePos: muzzleWorld,
             origin: aimOrigin,
             dir,
-            damage: meta.damage,
+            damage: meta.damage * sm.dmg * (extra ? sm.extraDmg : 1),
+            wId,
             sfxType: meta.sfxType,
             isFirstPellet: p === 0,
             knockForce: knockMap[meta.sfxType] || 8.0,
@@ -3169,7 +3489,7 @@
             penetration: penMap[meta.sfxType] || 0,
             pierceLeft: pierceMap[meta.sfxType] || 0,
             ricochetsLeft: 1,
-            tracerColor: meta.tracerColor || 0xffe49e,
+            tracerColor: sm.color || meta.tracerColor || 0xffe49e,
             envTargets: envT,
             physMeshes: physT,
             pursuitMeshes: pursuitM,
@@ -3179,6 +3499,8 @@
           });
         }
       }
+
+      skills.onShot(wId, muzzleWorld, aimFwd);
 
       if (fps.mpActive && onPlayerFired) {
         onPlayerFired(muzzleWorld, aimFwd, meta.sfxType);
@@ -3190,6 +3512,8 @@
 
     function triggerFire(isInitialClick) {
       if (!currentVM || fps.armoryOpen || fps.paused || fps.reloading || fps.deathCineTimer > 0) return;
+      if (fps.dual) { heroes.slash(); return; }
+      if (fps.meleeOut) { triggerKnifeSlash(); return; }
       if (fps.fireCooldown > 0) return;
       if (currentVM.meta.fireMode === 'semi' || currentVM.meta.fireMode === 'projectile') { if (!isInitialClick) return; fireSingleShot(); }
       else fireSingleShot();
@@ -3229,14 +3553,16 @@
         playDashSfx(true);
         if (showToast) showToast('⚡ SUPER EJECT-LAUNCH! 공중 불릿 타임 발동!');
       } else {
-        if (showToast) showToast('전투 아레나! [Q] 불릿타임 · [V] 대시 · [SPACE×2] 이단점프 · [F] 탑승');
+        if (showToast && !stage.active) showToast('전투 아레나! [Q] 불릿타임 · [V] 대시 · [SPACE×2] 이단점프 · [F] 탑승');
       }
       updateFPSHud(); requestLock();
     }
 
     function exitFPS() {
       if (!fps.active) return;
+      heroes.end(true);
       fps.active = false; fps.armoryOpen = false; fps.mouseDown = false; fps.ads = false; fps.crouch = false;
+      loot.hideCard();
       fps.bulletTimeActive = false; fps.autoBtTimer = 0;
       const btVig = document.getElementById('fps-bt-vignette'); if (btVig) btVig.classList.remove('active');
       vmPivot.visible = false;
@@ -3301,7 +3627,7 @@
 
     window.addEventListener('mousedown', e => {
       if (!fps.active || fps.armoryOpen || fps.paused || fps.deathCineTimer > 0) return;
-      if (e.target && e.target.closest && e.target.closest('#fps-armory, #fps-pause-overlay, #match-result-overlay, #global-utils, #mobile-fps-controls, button')) return;
+      if (e.target && e.target.closest && e.target.closest('#fps-armory, #stage-panel, #hud-minimap, #fps-pause-overlay, #match-result-overlay, #global-utils, #mobile-fps-controls, button')) return;
       if (!fps.pointerLocked) { requestLock(); return; }
       if (e.button === 0) { fps.mouseDown = true; triggerFire(true); }
       else if (e.button === 2) { fps.ads = true; if (sfx) sfx.playAimSfx(true); }
@@ -3360,13 +3686,14 @@
           <button type="button" class="armory-mode-tab ${fps.shopTab === 'weapons' ? 'active' : ''}" data-tab="weapons">[1] 무기 (5)</button>
           <button type="button" class="armory-mode-tab ${fps.shopTab === 'parts' ? 'active' : ''}" data-tab="parts">[2] 파츠 장착 (18)</button>
           <button type="button" class="armory-mode-tab ${fps.shopTab === 'gear' ? 'active' : ''}" data-tab="gear">[3] 장비 · 유틸 (4)</button>
+          <button type="button" class="armory-mode-tab ${fps.shopTab === 'skills' ? 'active' : ''}" data-tab="skills">[4] 총기 스킬 (${window.ApexWeaponSkills.SKILLS.length})</button>
         `;
         tabs.querySelectorAll('button').forEach(b => {
           b.addEventListener('click', () => { fps.shopTab = b.dataset.tab; renderArmoryGrid(); });
         });
       }
       grid.innerHTML = '';
-      if (bench) bench.style.display = fps.shopTab === 'parts' ? 'flex' : 'none';
+      if (bench) bench.style.display = ['parts', 'skills'].includes(fps.shopTab) ? 'flex' : 'none';
 
       const getImg = (k) => (weaponsHD.getShopPreview ? weaponsHD.getShopPreview(k) : '');
 
@@ -3402,7 +3729,7 @@
           grid.appendChild(makeTile({
             imgKey: `w${w.id}`,
             name: w.name,
-            subMeta: `${w.desc} · 탄창 ${mods.magSize}발 / ∞`,
+            subMeta: `${w.desc} · 탄창 ${mods.magSize}발 / ∞<br>${window.ApexWeaponSkills.GRADES[fps.guns[w.id].grade].name} ${fps.guns[w.id].skills.map(id => window.ApexWeaponSkills.BY_ID[id].icon + window.ApexWeaponSkills.BY_ID[id].name).join(' ')}`,
             statBars: [
               { lbl: '화력', val: st.dmg },
               { lbl: '연사', val: st.rof },
@@ -3456,6 +3783,8 @@
         });
         return;
       }
+
+      if (fps.shopTab === 'skills') { renderSkillTab(grid, bench, getImg); return; }
 
       // TAB: SHARED GUNSMITH WORKBENCH (5-SLOT LOADOUT + LIVE STATS + 18 PARTS!)
       if (!fps.ownedWeapons.has(fps.gunsmithWeaponId)) fps.gunsmithWeaponId = fps.weaponIdx;
@@ -3524,25 +3853,57 @@
         }));
       });
     }
-    function openArmory() {
+    // [4] 총기 스킬: 등급에 따라 1·2·3개를 골라 낀다
+    function renderSkillTab(grid, bench, getImg) {
+      const { TEST_MODE, GRADES, SKILLS, BY_ID } = window.ApexWeaponSkills, cat = weaponsHD.WEAPON_CATALOG;
+      if (!cat[fps.skillWeaponId] || !(TEST_MODE || fps.ownedWeapons.has(fps.skillWeaponId))) fps.skillWeaponId = fps.weaponIdx;
+      const wId = fps.skillWeaponId, gun = fps.guns[wId], g = GRADES[gun.grade];
+      const redraw = () => { if (sfx) sfx.playEquipSfx(); updateFPSHud(); renderArmoryGrid(); };
+      if (bench) {
+        const slots = Array.from({ length: g.slots }, (_, i) => { const s = BY_ID[gun.skills[i]]; return `<div class="bench-slot-pill${s ? ' filled' : ''}"><small>스킬 ${i + 1}</small><strong>${s ? `${s.icon} ${s.name}` : '비어 있음'}</strong></div>`; }).join('');
+        bench.innerHTML = `
+          <div class="bench-top">
+            <div class="bench-weapons">${cat.filter(w => TEST_MODE || fps.ownedWeapons.has(w.id)).map(w => { const img = getImg(`w${w.id}`); return `<button type="button" class="gunsmith-wbtn${w.id === wId ? ' active' : ''}" data-wid="${w.id}">${img ? `<img src="${img}" alt="">` : ''}<span>${w.name}${fps.ownedWeapons.has(w.id) ? '' : ' (미보유)'}</span></button>`; }).join('')}</div>
+            <div class="grade-row"><span>등급${TEST_MODE ? ' (테스트 모드)' : ''}</span>${GRADES.map((q, i) => `<button type="button" class="grade-btn${i === gun.grade ? ' active' : ''}" style="--gc:${q.css}" data-grade="${i}" ${TEST_MODE ? '' : 'disabled'}>${q.name} · ${q.slots}칸</button>`).join('')}</div>
+          </div>
+          <div class="bench-slots-row">${slots}</div>`;
+        bench.querySelectorAll('.gunsmith-wbtn').forEach(b => b.addEventListener('click', () => { fps.skillWeaponId = Number(b.dataset.wid); redraw(); }));
+        bench.querySelectorAll('.grade-btn').forEach(b => b.addEventListener('click', () => { if (skills.setGrade(wId, Number(b.dataset.grade))) redraw(); }));
+      }
+      SKILLS.forEach(s => {
+        const on = gun.skills.includes(s.id), open = skills.unlocked.has(s.id), b = document.createElement('button');
+        b.type = 'button'; b.className = 'skill-tile' + (on ? ' equipped' : '') + (open ? '' : ' dim'); b.dataset.skill = s.id;
+        b.innerHTML = `<span class="skill-icon">${s.icon}</span><span class="skill-text"><b>${s.name}</b><i>${s.desc}</i></span><em>${on ? '장착 중' : (open ? '장착' : '미발견')}</em>`;
+        b.addEventListener('click', () => { if (skills.toggle(wId, s.id)) redraw(); });
+        grid.appendChild(b);
+      });
+    }
+    // view: 스테이지에서 열 화면. 'bag' 가방 [B] / 'map' 지도 [M]
+    function openArmory(view = 'bag') {
       if (!fps.active || fps.deathCineTimer > 0) return;
       closePauseMenu(true);
       fps.armoryOpen = true; fps.mouseDown = false; fps.ads = false;
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+      if (stage.active) { // 스테이지에는 상점이 없다
+        stage.openPanel(view); fps.armoryOpen = stage.S.panel; if (sfx && sfx.playArmoryToggle) sfx.playArmoryToggle(true); return;
+      }
       const el = document.getElementById('fps-armory'); if (el) el.classList.add('open');
       if (sfx && sfx.playArmoryToggle) sfx.playArmoryToggle(true);
       renderArmoryGrid();
     }
     function closeArmory(silent = false) {
       const wasOpen = fps.armoryOpen;
-      fps.armoryOpen = false;
+      fps.armoryOpen = false; stage.closePanel();
       const el = document.getElementById('fps-armory'); if (el) el.classList.remove('open');
       if (wasOpen && !silent && sfx && sfx.playArmoryToggle) sfx.playArmoryToggle(false);
     }
-    function toggleArmory() { if (fps.armoryOpen) { closeArmory(); requestLock(); } else openArmory(); }
+    function toggleArmory(view = '') {
+      if (fps.armoryOpen && stage.active && view && stage.S.view !== view) { stage.openPanel(view); return; } // 지도 ↔ 가방 바로 전환
+      if (fps.armoryOpen) { closeArmory(); requestLock(); } else openArmory(view || 'bag');
+    }
     function setArmoryTab(tabKey) {
-      if (!fps.armoryOpen) return;
-      if (['weapons', 'parts', 'gear'].includes(tabKey)) { fps.shopTab = tabKey; renderArmoryGrid(); }
+      if (!fps.armoryOpen || stage.active) return;
+      if (['weapons', 'parts', 'gear', 'skills'].includes(tabKey)) { fps.shopTab = tabKey; renderArmoryGrid(); }
     }
 
     /* -----------------------------------------------------------------------
@@ -3562,17 +3923,23 @@
       const hpVal  = document.getElementById('fps-hp-val');
 
       const curPts = getPoints ? getPoints() : 0;
-      if (nameEl) nameEl.textContent = m.name;
+      const { GRADES, BY_ID, gunName } = window.ApexWeaponSkills, gun = fps.guns[wId], duel = fps.pvpDuelMode;
+      if (nameEl && fps.dual) { nameEl.textContent = heroes.hero.ult.name; nameEl.style.setProperty('--gc', heroes.hero.css); }
+      else if (nameEl && fps.meleeOut) { nameEl.textContent = '전술 나이프'; nameEl.style.setProperty('--gc', '#ffffff'); }
+      else if (nameEl) { nameEl.textContent = duel ? m.name : gunName(gun, m.name); nameEl.style.setProperty('--gc', duel ? '#ffffff' : GRADES[gun.grade].css); }
+      const skEl = document.getElementById('fps-gun-skills');
+      if (skEl) skEl.innerHTML = fps.dual ? '<span>좌클릭으로 베기 · 무적 · 은신</span>' : fps.meleeOut ? `<span>좌클릭으로 베기 · 피해 ${KNIFE_DMG}</span>` : duel ? '' : gun.skills.map(id => `<span>${BY_ID[id].icon} ${BY_ID[id].name}${id === 'frenzy' && skills.state.frenzy ? ` ×${skills.state.frenzy}` : ''}</span>`).join('');
       if (catEl)  catEl.textContent  = fps.reloading ? '재장전' : (fps.thirdPerson ? '3인칭 [P]' : '1인칭 [P]');
-      if (ammoEl) ammoEl.textContent = fps.reloading ? '--' : String(fps.mags[wId]);
-      if (maxEl)  maxEl.textContent  = '/ ∞';
+      if (ammoEl) ammoEl.textContent = fps.meleeOut || fps.dual ? '∞' : fps.reloading ? '--' : String(fps.mags[wId]);
+      if (maxEl)  maxEl.textContent  = fps.meleeOut || fps.dual ? '' : '/ ∞';
       if (scoreEl) scoreEl.textContent = fps.pvpDuelMode
         ? `킬 ${fps.kills} · ${curPts.toLocaleString()} P`
+        : stage.active ? `LV.${stage.S.level} · 킬 ${fps.kills}`
         : `생존 적 ${getAliveWorldBotCount()} · 킬 ${fps.kills} · ${curPts.toLocaleString()} P`;
       if (comboEl) comboEl.style.opacity = '0';
-      if (hpBar) hpBar.style.width = `${Math.max(0, Math.min(100, fps.hp))}%`;
+      if (hpBar) hpBar.style.width = `${Math.max(0, Math.min(100, (fps.hp / fps.maxHp) * 100))}%`;
       if (apBar) apBar.style.width = `${Math.max(0, Math.min(100, (fps.armor / fps.maxArmor) * 100))}%`;
-      if (hpVal) hpVal.textContent = `HP ${Math.ceil(fps.hp)} · AP ${Math.ceil(fps.armor)} · [H] 구급 ${fps.medkits}`;
+      if (hpVal) hpVal.textContent = `HP ${Math.ceil(fps.hp)}${stage.active || fps.hpMul > 1 ? `/${fps.maxHp}` : ''} · AP ${Math.ceil(fps.armor)} · [H] 구급 ${fps.medkits}`;
 
       const btBar = document.getElementById('fps-bt-bar');
       const btLabel = document.getElementById('fps-bt-label');
@@ -3586,14 +3953,19 @@
       }
       const lv = document.getElementById('fps-lowhp-vignette');
       if (lv) lv.classList.toggle('active', fps.hp > 0 && fps.hp <= 30);
+      if (stage.active) stage.syncHud();
 
       // Compact Zero-Background Owned Weapon Slot Strip ([1] M9A3  [2] M4A1 ...)
       const stripEl = document.getElementById('fps-weapon-strip');
       if (stripEl) {
         const shortNames = ['M9A3', 'M4A1', 'M870', 'BARRETT', 'RPG-7'];
-        stripEl.innerHTML = Array.from(fps.ownedWeapons).sort((a, b) => a - b).map(id => {
-          return `<span class="ws-item${id === wId ? ' active' : ''}"><b>[${id + 1}]</b>${shortNames[id] || weaponsHD.WEAPON_CATALOG[id].catLabel}</span>`;
+        stripEl.innerHTML = stage.active ? Array.from({ length: stage.STAGE.bag }, (_, i) => {
+          const it = stage.S.bag[i];
+          return `<span class="ws-item${i === stage.S.cur && !fps.meleeOut ? ' active' : ''}" style="--gc:${it ? GRADES[it.gun.grade].css : '#8b8478'}"><b>[${i + 1}]</b>${it ? shortNames[it.wId] : '빈 칸'}</span>`;
+        }).join('') : Array.from(fps.ownedWeapons).sort((a, b) => a - b).map(id => {
+          return `<span class="ws-item${id === wId && !fps.meleeOut ? ' active' : ''}" style="--gc:${duel ? '#ffffff' : GRADES[fps.guns[id].grade].css}"><b>[${id + 1}]</b>${shortNames[id] || weaponsHD.WEAPON_CATALOG[id].catLabel}</span>`;
         }).join('');
+        stripEl.innerHTML += `<span class="ws-item${fps.meleeOut ? ' active' : ''}" style="--gc:#ffffff"><b>[${stage.active ? stage.STAGE.bag + 1 : 'F'}]</b>나이프</span>`;
       }
 
       // Update 2-Utility Bottom Hotbar (Frag + Recon ONLY!)
@@ -3609,6 +3981,7 @@
     }
 
     const _segRay = new THREE.Raycaster();
+    _segRay.layers.enable(1); // 저사양에서 그리지 않는 먼 소품(레이어 1)도 판정에는 포함
     const _nMat = new THREE.Matrix3();
 
     function updateFPS(dt, tSec, keys, carPos, rawDt = dt) {
@@ -3664,7 +4037,8 @@
       if (carCannonCd > 0) carCannonCd -= dt;
       const envTargets = getWorldRaycastTargets ? getWorldRaycastTargets() : [];
       const activeTargetPos = fps.active ? fps.pos : (carPos || fps.pos);
-      const wantedLvl = combatDirector ? combatDirector.director.wantedLevel : 1;
+      stage.update(dt, rawDt);
+      const wantedLvl = combatDirector && !stage.active ? combatDirector.director.wantedLevel : 1; // 스테이지 난이도는 방 깊이로만 오른다
 
       // Update Real-Time Multiplayer Rival Human Operator!
       if (mpRival.active && mpRival.rig) {
@@ -3694,7 +4068,9 @@
       // Stream nearest 22 alive bots from the 200/400 world population + apply Blue Zone storm attrition!
       const bzNow = arenaSystem && arenaSystem.getBlueZone ? arenaSystem.getBlueZone() : { radius: 700, dps: 4 };
       streamActiveBots(activeTargetPos, bzNow.radius, bzNow.dps, dt);
+      enemyModels.frustum.setFromProjectionMatrix(enemyModels.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
 
+      if (!fps.pvpDuelMode) skills.update(dt);
       for (let i = 0; i < (fps.pvpDuelMode ? 0 : enemies.length); i++) {
         const e = enemies[i];
         if (!e.alive) {
@@ -3721,6 +4097,7 @@
             const sinkP = e.fallTimer < 0.55 ? (1.0 - Math.max(0, e.fallTimer / 0.55)) : 0;
             e.root.position.set(e.pos.x, e.pos.y + 0.16 - sinkP * 0.48, e.pos.z);
             e.root.scale.setScalar((e.targetScale || 1.0) * (1.0 - sinkP * 0.55));
+            if (e.rig.isGlb) e.rig.update(dt, camera, enemyModels.frustum, true);
             if (e.fallTimer <= 0) { e.dying = false; e.root.visible = false; }
           }
           continue;
@@ -3733,11 +4110,8 @@
         if (e.flashTimer > 0) { e.flashTimer -= dt; if (e.flashTimer <= 0) e.flashMesh.visible = false; }
         if (e.hitFlash > 0) {
           e.hitFlash -= dt;
-          if (e.hitFlash <= 0 && e.torsoMat) {
-            e.torsoMat.emissive.setHex(e.isHvt ? 0xd97706 : 0x000000);
-            e.torsoMat.emissiveIntensity = e.isHvt ? 0.85 : 0;
-          }
-        }
+          if (e.hitFlash <= 0) restTint(e);
+        } else if (e.fx || e.kind === 'bomber') restTint(e);
         if (e.knockVel.lengthSq() > 0.04) {
           e.pos.x += e.knockVel.x * dt;
           e.pos.z += e.knockVel.z * dt;
@@ -3751,37 +4125,56 @@
           if (e.laserBeam) e.laserBeam.visible = false;
           e.root.rotation.y += dt * 3.8;
           e.stridePhase += dt * 4.5;
-          if (window.ApexHumanRig && e.rig) {
-            window.ApexHumanRig.animateHumanRig(e.rig, e.stridePhase, { pose: 'crouch', speed: 1.5, crouch: true });
-          }
+          poseEnemy(e, { pose: 'crouch', speed: e.rig.isGlb ? 0 : 1.5, crouch: true });
           e.root.position.copy(e.pos);
+          if (e.rig.isGlb) e.rig.update(dt, camera, enemyModels.frustum);
+          continue;
+        }
+
+        // 빙결·감전: 그 자리에 굳는다
+        if (!e.isBoss && skills.isStunned(e)) {
+          if (e.laserBeam) e.laserBeam.visible = false;
+          e.root.position.copy(e.pos);
+          if (e.rig.isGlb) e.rig.update(dt, camera, enemyModels.frustum, true);
           continue;
         }
 
         const dToPlayer = e.pos.distanceTo(activeTargetPos);
         const s8LockedRoom = !!(arenaSystem && arenaSystem.isSector8 && e.roomId >= 0 && e.roomId > sector8State.highestUnlockedRoom);
-        let hasLOS = false;
-        if (fps.active && !s8LockedRoom && dToPlayer < (e.role === 'sniper' ? 96 : 75)) {
-          const eyeOrigin = new THREE.Vector3(e.pos.x, e.pos.y + 1.55, e.pos.z);
+        // 벽 검사는 비싸므로 적마다 엇갈려 약 0.1초에 한 번만 하고 결과를 재사용한다
+        e.losTimer = (e.losTimer === undefined ? Math.random() * 0.1 : e.losTimer) - rawDt;
+        const canCheckLOS = fps.active && !fps.stealth && !s8LockedRoom && dToPlayer < (e.role === 'sniper' ? 96 : 75);
+        let hasLOS = canCheckLOS && !!e.losCached;
+        if (!canCheckLOS) e.losCached = false;
+        else if (e.losTimer <= 0) {
+          e.losTimer = 0.09 + Math.random() * 0.03;
+          hasLOS = false;
+          const eyeOrigin = new THREE.Vector3(e.pos.x, e.pos.y + 1.55 * (e.rig.stature || 1), e.pos.z);
           if (!isLineBlockedBySmoke(eyeOrigin, fps.pos)) {
             const toP = fps.pos.clone().sub(eyeOrigin);
             const distP = toP.length();
             _segRay.set(eyeOrigin, toP.normalize());
             _segRay.far = distP - 0.3;
-            const blocked = envTargets.length ? _segRay.intersectObjects(envTargets, false).length > 0 : false;
+            const blocked = envTargets.length ? hitWalls(_segRay, envTargets).length > 0 : false;
             hasLOS = !blocked;
           }
+          e.losCached = hasLOS;
         }
 
-        const runSpd = (e.baseSpd || 4.5) * (wantedLvl >= 3 ? 1.15 : 1.0);
+        const runSpd = (e.baseSpd || 4.5) * (wantedLvl >= 3 ? 1.15 : 1.0) * (e.fx && e.fx.chill > 0 ? 0.55 : 1);
         let curSpd = 0;
         let isAiming = false;
         let isCrouchPeek = false;
+        let act = null;
         if (e.recoilAnim > 0) e.recoilAnim = Math.max(0, e.recoilAnim - dt * 5.0);
         if (e.crouchTimer > 0) e.crouchTimer -= dt;
         if (e.fragCd > 0) e.fragCd -= dt;
 
-        if (hasLOS && dToPlayer < (e.attackRange || 48)) {
+        if (e.K && !e.K.gun) { // 괴물·사이코는 enemy-ai.js 가 움직인다
+          act = e.isBoss ? stage.bossStep(e, dt) : enemyAI.step(e, dt, { los: hasLOS, target: activeTargetPos, awake: fps.active && !fps.stealth && !s8LockedRoom && (hasLOS || e.garrisonIdx < 0 || !e.K.keep) }); // 근접형은 배치 위치를 지키지 않고 쫓아온다
+          if (!e.alive) continue; // 자폭
+          curSpd = act.speed; isAiming = act.aiming;
+        } else if (hasLOS && dToPlayer < (e.attackRange || 48)) {
           const dx = fps.pos.x - e.pos.x, dz = fps.pos.z - e.pos.z;
           const yawToP = Math.atan2(dx, dz);
           e.root.rotation.y = yawToP;
@@ -3790,7 +4183,7 @@
           // Tactical Enemy Frag Grenade Throw when player camps mid-range (gives Dash/Slide thrill!)
           if ((e.role === 'assault' || e.role === 'heavy') && e.fragCd <= 0 && dToPlayer > 12 && dToPlayer < 36) {
             e.fragCd = 13 + Math.random() * 8;
-            const gOrig = new THREE.Vector3(e.pos.x, e.pos.y + 1.55, e.pos.z);
+            const gOrig = new THREE.Vector3(e.pos.x, e.pos.y + 1.55 * (e.rig.stature || 1), e.pos.z);
             const toP = fps.pos.clone().sub(gOrig);
             const tFlight = Math.max(0.7, Math.min(1.4, toP.length() / 20));
             const gVel = new THREE.Vector3(toP.x / tFlight, (toP.y + 0.5 * 19.5 * tFlight * tFlight) / tFlight, toP.z / tFlight);
@@ -3801,12 +4194,15 @@
 
           // Snipers hold still & project a dramatic red laser sight before firing!
           if (e.role === 'sniper') {
-            if (e.laserBeam) e.laserBeam.visible = true;
+            if (e.laserBeam) {
+              e.laserBeam.visible = true;
+              e.laserBeam.scale.z = Math.max(0.02, (dToPlayer - 4) / 65); // 눈앞까지 뻗어 화면을 가리지 않게 4m 앞에서 끊는다
+            }
             isCrouchPeek = e.pos.y > 1.5; // 2F Window Snipers crouch-peek cleanly!
             e.aimCharge += dt;
             if (e.aimCharge >= 1.50) {
               e.aimCharge = 0; e.flashMesh.visible = true; e.flashTimer = 0.07; e.recoilAnim = 0.45;
-              const mOrigin = new THREE.Vector3(e.pos.x, e.pos.y + 1.42, e.pos.z);
+              const mOrigin = new THREE.Vector3(e.pos.x, e.pos.y + 1.42 * (e.rig.stature || 1), e.pos.z);
               const aimDir = fps.pos.clone().sub(mOrigin).normalize();
               aimDir.x += (Math.random() - 0.5) * 0.055; aimDir.y += (Math.random() - 0.5) * 0.04; aimDir.z += (Math.random() - 0.5) * 0.055; aimDir.normalize();
               const bGrp = new THREE.Group();
@@ -3814,7 +4210,7 @@
               const tl = new THREE.Mesh(trailGeo, enemyTrailMat); tl.position.z = -0.78; bGrp.add(tl);
               bGrp.position.copy(mOrigin); bGrp.lookAt(mOrigin.clone().add(aimDir)); scene.add(bGrp);
               enemyBullets.push({ mesh: bGrp, pos: mOrigin, vel: aimDir.multiplyScalar(205), dmg: e.bulletDmg, life: 1.2, shooterPos: e.pos.clone() });
-              playWeaponSfx('barrett', Math.max(0.20, 0.72 - dToPlayer / 150));
+              playWeaponSfx('barrett', Math.max(0.20, 0.72 - dToPlayer / 150), false, e.pos);
             }
           } else {
             // Assault / Rusher / Heavy: Indoor defenders hold tactical angles; street bots strafe & crouch-peek!
@@ -3840,14 +4236,15 @@
               const tl = new THREE.Mesh(trailGeo, enemyTrailMat); tl.position.z = -0.78; bGrp.add(tl);
               bGrp.position.copy(mOrigin); bGrp.lookAt(mOrigin.clone().add(aimDir)); scene.add(bGrp);
               enemyBullets.push({ mesh: bGrp, pos: mOrigin, vel: aimDir.multiplyScalar(114), dmg: e.bulletDmg || 6, life: 1.4, shooterPos: e.pos.clone() });
-              playWeaponSfx(e.role === 'rusher' ? 'shotgun' : 'ar', Math.max(0.14, 0.52 - dToPlayer / 140));
+              playWeaponSfx(e.role === 'rusher' ? 'shotgun' : 'ar', Math.max(0.14, 0.52 - dToPlayer / 140), false, e.pos);
             }
           }
         } else {
           if (e.laserBeam) e.laserBeam.visible = false;
           e.aimCharge = 0;
           // Garrison defenders hold their building / 2F positions; Street bots actively flank player!
-          if (e.garrisonIdx < 0 && !s8LockedRoom) {
+          if (fps.stealth) { /* 모습이 보이지 않아 그 자리에서 두리번거린다 */ e.root.rotation.y += Math.sin(tSec * 3 + i) * dt * 1.6; }
+          else if (e.garrisonIdx < 0 && !s8LockedRoom) {
             const dx = activeTargetPos.x - e.pos.x, dz = activeTargetPos.z - e.pos.z;
             const dist = Math.hypot(dx, dz) || 1;
             const minDist = e.role === 'rusher' ? 5 : (e.role === 'sniper' ? 32 : 14);
@@ -3863,7 +4260,7 @@
           }
         }
         // STRICT PER-ROOM ISOLATION CLAMP ON SECTOR-8 (Enemies can NEVER cross into another room!)
-        if (arenaSystem && arenaSystem.isSector8 && e.roomId >= 0 && arenaSystem.getRooms) {
+        if (arenaSystem && (arenaSystem.isSector8 || arenaSystem.isStage) && e.roomId >= 0 && arenaSystem.getRooms) {
           const rmClamp = arenaSystem.getRooms()[e.roomId];
           if (rmClamp) {
             const clampedX = Math.max(rmClamp.x0 + 1.2, Math.min(rmClamp.x1 - 1.2, e.pos.x));
@@ -3877,15 +4274,18 @@
         if (e.flinchTimer > 0) e.flinchTimer = Math.max(0, e.flinchTimer - dt);
         if (e.headFlinch > 0) e.headFlinch = Math.max(0, e.headFlinch - dt * 3.8);
         e.stridePhase += dt * (curSpd > 0.2 ? curSpd * 1.9 : 1.1);
-        if (window.ApexHumanRig && e.rig) {
+        {
           const botPose = isCrouchPeek ? 'crouch' : (curSpd > 5.8 ? 'run' : (curSpd > 0.35 ? 'walk' : (isAiming ? 'aim' : 'idle')));
           const flStr = e.flinchTimer > 0 ? Math.min(1, e.flinchTimer / 0.24) : 0;
-          window.ApexHumanRig.animateHumanRig(e.rig, e.stridePhase, {
-            pose: botPose, speed: curSpd, aim: isAiming, crouch: isCrouchPeek, recoil: e.recoilAnim,
-            flinch: flStr, flinchSide: e.flinchSide || 1, headFlinch: e.headFlinch || 0
+          poseEnemy(e, {
+            pose: botPose, attack: act ? act.attack : 0, charge: !!(act && act.charge), speed: curSpd, aim: isAiming, crouch: isCrouchPeek, recoil: e.recoilAnim,
+            flinch: flStr, flinchSide: e.flinchSide || 1, headFlinch: e.headFlinch || 0,
+            // GLB 만 상하 조준을 쓴다. 기존 모델은 지금까지의 자세를 유지한다.
+            aimPitch: e.rig.isGlb && isAiming ? Math.atan2(fps.pos.y - (e.pos.y + 1.4 * (e.rig.stature || 1)), Math.max(1, Math.hypot(fps.pos.x - e.pos.x, fps.pos.z - e.pos.z))) : 0
           });
         }
         e.root.position.copy(e.pos);
+        if (e.rig.isGlb) e.rig.update(dt, camera, enemyModels.frustum);
       }
 
       // 1B-2) Step Active 3D Tactical Utilities (Frag / Flash / Smoke / Enemy Frag / Planted C4 / Recon Dome!)
@@ -4032,10 +4432,10 @@
             }
             const distT = tur.pos.distanceTo(fps.pos);
             let tLOS = false;
-            if (distT < 38) {
+            if (distT < 38 && !fps.stealth) {
               const toP = fps.pos.clone().sub(tur.pos).normalize();
               _segRay.set(tur.pos, toP); _segRay.far = distT - 0.4;
-              const hits = envTargets.length ? _segRay.intersectObjects(envTargets, false) : [];
+              const hits = envTargets.length ? hitWalls(_segRay, envTargets) : [];
               tLOS = hits.length === 0 || (hits[0].object.userData && hits[0].object.userData.turret === tur);
             }
             if (tLOS) {
@@ -4078,10 +4478,10 @@
             const fwdX = Math.sin(cam.curYaw), fwdZ = Math.cos(cam.curYaw);
             const dot = distC > 0.1 ? ((dx / distC) * fwdX + (dz / distC) * fwdZ) : 1;
             let spotted = false;
-            if (distC < 22 && dot > 0.86) {
+            if (distC < 22 && dot > 0.86 && !fps.stealth) {
               const toP = fps.pos.clone().sub(cam.pos).normalize();
               _segRay.set(cam.pos, toP); _segRay.far = distC - 0.5;
-              const hits = envTargets.length ? _segRay.intersectObjects(envTargets, false) : [];
+              const hits = envTargets.length ? hitWalls(_segRay, envTargets) : [];
               spotted = hits.length === 0 || (hits[0].object.userData && hits[0].object.userData.secCamera === cam);
             }
             if (spotted) {
@@ -4317,7 +4717,7 @@
         sector8State.lastPosZ = fps.pos.z;
         if (objTitleEl && titleText) objTitleEl.textContent = titleText;
         if (objFillEl) objFillEl.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`;
-      } else if (fps.active && !fps.pvpDuelMode) {
+      } else if (fps.active && !fps.pvpDuelMode && !stage.active) {
         const site = BREACH_SITES[breachOp.siteIdx % BREACH_SITES.length];
         if (breachOp.ringMesh) breachOp.ringMesh.rotation.z = tSec * 1.4;
         const distObj = Math.hypot(fps.pos.x - site.x, fps.pos.z - site.z);
@@ -4361,7 +4761,7 @@
         const step = eb.vel.clone().multiplyScalar(dt);
         const dir = step.clone().normalize();
         _segRay.set(eb.pos, dir); _segRay.far = step.length() + 0.15;
-        const eHits = envTargets.length ? _segRay.intersectObjects(envTargets, false) : [];
+        const eHits = envTargets.length ? hitWalls(_segRay, envTargets) : [];
         let dead = false;
         if (eHits.length) {
           dead = true;
@@ -4378,19 +4778,9 @@
         if (dead || eb.life <= 0) { scene.remove(eb.mesh); enemyBullets.splice(i, 1); }
       }
 
-      // 1D) Update Rare Weapon Drops & Auto-Collect Ammo/Medkit Supply Crates!
-      nearestDrop = null;
-      let bestDropDist = 3.6;
-      for (let i = 0; i < groundDrops.length; i++) {
-        const gd = groundDrops[i];
-        if (!gd.active) { gd.respawnTimer -= dt; if (gd.respawnTimer <= 0) { gd.active = true; gd.root.visible = true; } continue; }
-        gd.modelGrp.rotation.y = tSec * 1.45 + i;
-        gd.modelGrp.position.y = 0.85 + Math.sin(tSec * 2.6 + i) * 0.14;
-        if (fps.active) {
-          const d = Math.hypot(fps.pos.x - gd.pos.x, fps.pos.z - gd.pos.z);
-          if (d < bestDropDist) { bestDropDist = d; nearestDrop = gd; }
-        }
-      }
+      // 1D) 총기 드롭·상자, 적의 화염구, 자동 획득 보급품
+      if (!fps.pvpDuelMode) enemyAI.updateOrbs(dt);
+      loot.update(dt, tSec, camera);
       for (let i = supplyDrops.length - 1; i >= 0; i--) {
         const sp = supplyDrops[i];
         if (!sp.active) {
@@ -4408,14 +4798,6 @@
           if (sp.temporary) { dropGroup.remove(sp.root); supplyDrops.splice(i, 1); }
           else { sp.active = false; sp.root.visible = false; sp.respawnTimer = 28.0; }
         }
-      }
-
-      const pPrompt = document.getElementById('fps-pickup-prompt');
-      if (pPrompt) {
-        if (fps.active && nearestDrop && !fps.armoryOpen) {
-          const wm = weaponsHD.WEAPON_CATALOG[nearestDrop.weaponId];
-          pPrompt.textContent = `[E] [${wm.num}] ${wm.name} 줍기`; pPrompt.classList.add('show');
-        } else pPrompt.classList.remove('show');
       }
 
       // 2) Step Player Bullets (Exact Anatomical Hitboxes + Rigid-Body Physics + Ricochet + Penetration!)
@@ -4436,7 +4818,7 @@
         const gHits = bossMeshes.length ? _segRay.intersectObjects(bossMeshes, false) : [];
         const tHits = _segRay.intersectObjects(hitMeshes, false);
         const phHits = physMeshes.length ? _segRay.intersectObjects(physMeshes, false) : [];
-        const eHits = envTargets.length ? _segRay.intersectObjects(envTargets, false) : [];
+        const eHits = envTargets.length ? hitWalls(_segRay, envTargets) : [];
         const cHits = (carObj && fps.active && !b.fromCar) ? _segRay.intersectObject(carObj, true) : [];
 
         const candidates = [];
@@ -4499,13 +4881,13 @@
               }
             }
           } else if (top.kind === 'pursuit' && combatDirector) {
-            const killed = combatDirector.damagePursuitCar(h.object.userData.pursuitRef, b.damage, h.point);
+            const killed = combatDirector.damagePursuitCar(h.object.userData.pursuitRef, b.damage * fps.dmgMul, h.point);
             flashHitMarker(killed, killed ? 'INTERCEPTOR DOWN +300P' : `-${Math.round(b.damage)}`);
             spawnSurfaceImpact(h.point, 'metal', worldNormal);
             if (b.explosiveCar) spawnVolumetricExplosion(h.point, 7.5, false);
           } else if (top.kind === 'boss' && combatDirector) {
             const weak = !!h.object.userData.isWeakpoint;
-            combatDirector.damageBoss(b.damage, weak, h.point);
+            hitBossCopter(b.damage, weak, h.point);
             playHitSfx(weak ? 'headshot' : 'steel');
             flashHitMarker(weak, weak ? `WEAKPOINT -${Math.round(b.damage * 2)}` : `-${Math.round(b.damage)}`);
             spawnSurfaceImpact(h.point, 'metal', worldNormal);
@@ -4612,7 +4994,12 @@
 
       // 3) Step 3D RPG Rockets (also hits Pursuit Cars & ★5 Boss Gunship!)
       for (let i = activeRockets.length - 1; i >= 0; i--) {
-        const rk = activeRockets[i]; rk.life -= dt; rk.vel.y -= 5.2 * dt;
+        const rk = activeRockets[i]; rk.life -= dt; if (!rk.homing) rk.vel.y -= 5.2 * dt;
+        if (rk.homing) { // 앞쪽의 적을 향해 방향을 튼다
+          rk.seekCd = (rk.seekCd || 0) - dt; const v = rk.vel.length(), fwd = rk.vel.clone().multiplyScalar(1 / v);
+          if (rk.seekCd <= 0) { rk.seekCd = 0.08; const t = skills.homingTarget(rk.pos, fwd, 50, 80); rk.seek = t ? t.bot : null; }
+          if (rk.seek && rk.seek.alive) { const to = new THREE.Vector3(rk.seek.pos.x, rk.seek.pos.y + 1.1, rk.seek.pos.z).sub(rk.pos).normalize(); rk.vel.copy(fwd.lerp(to, Math.min(1, dt * 9)).normalize().multiplyScalar(v)); }
+        }
         const stepVec = rk.vel.clone().multiplyScalar(dt), dir = stepVec.clone().normalize();
         rk.smokeAcc += dt;
         if (rk.smokeAcc >= 0.022) {
@@ -4625,7 +5012,7 @@
         const gHits = bossMeshes.length ? _segRay.intersectObjects(bossMeshes, false) : [];
         const tHits = _segRay.intersectObjects(hitMeshes, false);
         const phHits = physMeshes.length ? _segRay.intersectObjects(physMeshes, false) : [];
-        const eHits = envTargets.length ? _segRay.intersectObjects(envTargets, false) : [];
+        const eHits = envTargets.length ? hitWalls(_segRay, envTargets) : [];
         let detPos = null;
         if (gHits.length) detPos = gHits[0].point;
         else if (pHits.length && pHits[0].object.userData.pursuitRef.alive) detPos = pHits[0].point;
@@ -4638,7 +5025,14 @@
           const maxR = (arenaSystem ? arenaSystem.ARENA_RADIUS : 720) + 40;
           if (rk.pos.y <= 0.15 || Math.hypot(rk.pos.x, rk.pos.z) >= maxR || rk.life <= 0) detPos = rk.pos.clone();
         }
-        if (detPos) { spawnVolumetricExplosion(detPos, rk.radius, true); scene.remove(rk.mesh); activeRockets.splice(i, 1); }
+        if (detPos) {
+          scene.remove(rk.mesh); activeRockets.splice(i, 1);
+          if (rk.mini) { skillBoom(detPos, rk.radius, 0xff9a3a); enemies.forEach(e => { if (e.alive && e.pos.distanceTo(detPos) <= rk.radius) hurtEnemy(e, 85, { color: '#ffb05a', name: '보너스 로켓' }); }); }
+          else {
+            const shot = {}; // 한 발의 폭발은 산탄 한 묶음처럼 다룬다
+            spawnVolumetricExplosion(detPos, rk.radius, true, { damage: rk.damage, onHit: rk.wId === undefined ? null : (e, dealt) => skills.onHit(rk.wId, e, dealt, false, detPos, shot) });
+          }
+        }
       }
 
       // 4) Particles, Bouncing Shells w/ Clink SFX, Water & Explosions
@@ -4712,6 +5106,7 @@
 
       if (!fps.active) return;
 
+      heroes.update(rawDt);
       // Damage Vignette Decay & Out-of-Combat Regeneration
       if (fps.damageFlash > 0) {
         fps.damageFlash = Math.max(0, fps.damageFlash - dt * 2.6);
@@ -4754,7 +5149,7 @@
       const targetEye = (fps.crouch || fps.slideTimer > 0) ? 0.96 : 1.72;
       fps.eyeHeight += (targetEye - fps.eyeHeight) * Math.min(1, pDt * 14);
 
-      const moveSpeed = fps.crouch ? 4.8 : (keys.drift ? 14.5 : (fps.ads ? 5.4 : 9.4));
+      const moveSpeed = fps.crouch ? 4.8 : (keys.drift ? 14.5 : (fps.ads ? 5.4 : 9.4)) * fps.speedMul;
       const fwdX = -Math.sin(fps.yaw), fwdZ = -Math.cos(fps.yaw);
       const rgtX =  Math.cos(fps.yaw), rgtZ = -Math.sin(fps.yaw);
       let mx = 0, mz = 0;
@@ -4875,7 +5270,9 @@
         if (zVig) zVig.classList.toggle('active', bz.outside);
         const zHud = document.getElementById('fps-zone-status');
         if (zHud) {
-          if (bz.disabled) {
+          if (stage.active) {
+            zHud.textContent = `STAGE ${stage.STAGE.no} · ${stage.STAGE.name}`; zHud.style.color = '#ffc815';
+          } else if (bz.disabled) {
             const cleared = sector8State.roomMissions.filter(x => x.completed).length;
             zHud.textContent = sector8State.extractionActive
               ? `★ 최종 탈출 ${sector8State.extractionTimer.toFixed(1)}s`
@@ -4905,7 +5302,12 @@
       if (playerRig) {
         playerRig.root.position.set(fps.pos.x, fps.pos.y - fps.eyeHeight, fps.pos.z);
         playerRig.root.rotation.y = fps.yaw + Math.PI;
-        if (window.ApexHumanRig) {
+        if (playerRig.isGlb) {
+          if (playerRig.root.visible) {
+            playerRig.setPose(fps.curPose === 'crouch' || fps.curPose === 'slide' ? 'crouch' : 'idle', { speed: actualSpeed * 0.62, aim: actualSpeed < 11 || fps.ads || fps.mouseDown, aimPitch: fps.pitch, recoil: fps.recoilKick * 2.2 });
+            playerRig.update(rawDt, camera, null);
+          }
+        } else if (window.ApexHumanRig) {
           window.ApexHumanRig.animateHumanRig(playerRig, fps.playerStride, {
             pose: fps.curPose, speed: actualSpeed, crouch: fps.crouch, slide: fps.slideTimer > 0,
             airborne: !fps.onGround, aim: fps.ads, reload: fps.reloading,
@@ -4954,7 +5356,7 @@
         let safeDist = backDist;
         if (envTargets.length) {
           _segRay.set(pivot, camBack); _segRay.far = backDist + 0.35;
-          const wallHits = _segRay.intersectObjects(envTargets, false);
+          const wallHits = hitWalls(_segRay, envTargets);
           if (wallHits.length) safeDist = Math.max(0.65, wallHits[0].distance - 0.35);
         }
         const cp = pivot.addScaledVector(camBack, safeDist);
@@ -4974,6 +5376,7 @@
         fps.reloadTimer -= pDt;
         const prog = Math.min(1, 1.0 - Math.max(0, fps.reloadTimer / curMods.reloadSec));
         relPose = applyReloadChoreography(currentVM, prog);
+        if (fps.gunThrown) currentVM.group.visible = prog > 0.45; // 던진 총은 잠시 사라졌다가 새로 나타난다
         if (rlRing && rlArc) {
           rlRing.classList.add('active');
           rlArc.style.strokeDashoffset = (150.8 * (1 - prog)).toFixed(1);
@@ -4982,7 +5385,7 @@
           const wId = fps.weaponIdx;
           fps.mags[wId] = curMods.magSize;
           fps.ammo = fps.mags[wId];
-          fps.reloading = false;
+          fps.reloading = false; fps.gunThrown = false; currentVM.group.visible = true;
           resetVMAnimParts(currentVM);
           if (rlRing) rlRing.classList.remove('active');
           updateFPSHud();
@@ -4999,6 +5402,7 @@
         if (fps.pumpCycleTimer <= 0) currentVM.anim.pump.position.z = -0.36;
       }
 
+      if (fps.meleeOut) fps.ads = false;
       const targetAds = (fps.ads && !fps.reloading && !fps.armoryOpen && !fps.paused && !isDyingCam) ? 1.0 : 0.0;
       fps.adsBlend += (targetAds - fps.adsBlend) * Math.min(1, rawDt * 13 * curMods.adsSpeedMult);
       const baseFov = fps.baseFov || 68;
@@ -5032,7 +5436,7 @@
               const bossM = combatDirector ? combatDirector.getBossHitMeshes() : [];
               const eH = enemyHitMeshes.length ? _hitRay.intersectObjects(enemyHitMeshes, false).find(h => h.object.userData.enemyRef && h.object.userData.enemyRef.alive) : null;
               const bH = bossM.length ? _hitRay.intersectObjects(bossM, false)[0] : null;
-              const wH = envTargets.length ? _hitRay.intersectObjects(envTargets, false)[0] : null;
+              const wH = envTargets.length ? hitWalls(_hitRay, envTargets)[0] : null;
               const lockedHit = (eH && (!wH || eH.distance <= wH.distance)) ? eH : ((bH && (!wH || bH.distance <= wH.distance)) ? bH : null);
               if (lockedHit) {
                 rangeEl.textContent = `TARGET ${lockedHit.distance.toFixed(1)}m`;
@@ -5097,7 +5501,12 @@
       }
 
       // Snappy Knife Diagonal Slash + Spring-Driven Muzzle Climb (Stays Alive & Punchy in ADS too!)
-      const kP = fps.knifeTimer > 0 ? Math.sin((fps.knifeTimer / 0.24) * Math.PI) : 0;
+      const swing = fps.knifeTimer > 0 ? Math.sin((fps.knifeTimer / KNIFE_SWING) * Math.PI) : 0, kP = fps.meleeOut ? swing * 0.25 : swing;
+      if (fps.meleeOut) { // 좌우로 번갈아 베는 동작
+        const across = Math.cos((fps.knifeTimer / KNIFE_SWING) * Math.PI) * swing, d = fps.knifeDir;
+        knifeVM.position.set(-0.10 * swing + d * across * 0.26, 0.03 + swing * 0.07, -0.02 - swing * 0.26);
+        knifeVM.rotation.set(0.42 - swing * 0.35, 0.48 + d * across * 0.62, -0.35 + d * swing * 1.05);
+      }
       vmSway.position.x -= kP * 0.24;
       vmSway.position.z -= kP * 0.14;
       vmSway.rotation.set(
@@ -5116,10 +5525,11 @@
         const visList = [];
         for (let i = 0; i < (fps.pvpDuelMode ? 0 : enemies.length); i++) {
           const en = enemies[i];
-          if (!en.alive) continue;
-          const showTag = alwaysTrack || fps.reconTimer > 0 || en.stunTimer > 0 || en.hp < en.maxHp;
+          if (!en.alive || en.isBoss) continue;
+          const showTag = alwaysTrack || (stage.active && en.vBot && stage.foesLeft() <= 2) || // 마지막 적을 찾아 헤매지 않게 표시한다
+             fps.reconTimer > 0 || en.stunTimer > 0 || en.hp < en.maxHp;
           if (!showTag) continue;
-          _projV.set(en.pos.x, en.pos.y + 2.15, en.pos.z).project(camera);
+          _projV.set(en.pos.x, en.pos.y + 2.15 * ((en.rig && en.rig.stature) || 1), en.pos.z).project(camera);
           if (_projV.z > 1 || _projV.x < -1.04 || _projV.x > 1.04 || _projV.y < -1.04 || _projV.y > 1.04) continue;
           visList.push({ en, sx: (_projV.x * 0.5 + 0.5) * w, sy: (-_projV.y * 0.5 + 0.5) * h, dist: en.pos.distanceTo(fps.pos) });
         }
@@ -5128,7 +5538,8 @@
           const { en, sx, sy, dist } = visList[i];
           const pct = Math.max(0, Math.min(100, (en.hp / en.maxHp) * 100));
           const showFullLbl = i < 10 || en.isHvt || en.stunTimer > 0 || fps.reconTimer > 0;
-          const lbl = en.stunTimer > 0 ? '✦ 섬광 실명' : (showFullLbl && (alwaysTrack || fps.reconTimer > 0) ? `${en.roleLabel} ${Math.round(dist)}m` : '');
+          const fxIcons = skills.icons(en);
+          const lbl = en.stunTimer > 0 ? '✦ 섬광 실명' : fxIcons + (showFullLbl && (alwaysTrack || fps.reconTimer > 0) ? ` ${en.roleLabel} ${Math.round(dist)}m` : '');
           html += `<div class="recon-tag" style="left:${sx.toFixed(0)}px;top:${sy.toFixed(0)}px;">${lbl ? `<span class="recon-lbl${en.stunTimer > 0 ? ' stun' : ''}">${lbl}</span>` : ''}<div class="recon-hp-track"><div class="recon-hp-fill" style="width:${pct.toFixed(0)}%;"></div></div></div>`;
         }
         // Sector-8 3D Tactical Waypoints: Unlocked Exit Blast Door, Active Mission Cores/Capture Pad, Vault Pads & Extraction Pod!
@@ -5234,9 +5645,13 @@
     return {
       setDirector,
       fps,
-      equipWeapon,
+      heroes, selectHero, activateUlt: () => heroes.activate(),
+      equipWeapon: (idx, silent) => (fps.dual ? false : stage.active ? (idx === stage.STAGE.bag ? drawKnife() : stage.select(idx, silent)) : equipWeapon(idx, silent)),
+      toggleKnife,
+      stage,
       cycleOwnedWeapon,
-      pickupNearestWeapon,
+      interact: () => loot.interact(),
+      skills, loot, enemyAI,
       startReload,
       toggleCrouch,
       toggleBulletTime,
@@ -5267,7 +5682,8 @@
         sessionScore: fps.sessionScore,
         isSector8: !!(arenaSystem && arenaSystem.isSector8),
         clearedRooms: sector8State.roomMissions.filter(x => x.completed).length,
-        totalRooms: 8
+        totalRooms: 8,
+        ...(stage.active ? stage.metrics() : {})
       }),
       buyWeapon,
       buyAmmoPool,
@@ -5282,7 +5698,9 @@
       triggerKnifeSlash,
       buyUtility,
       spawnBossReinforcements,
-      getObjectiveSite: () => ((fps.pvpDuelMode || (arenaSystem && arenaSystem.isSector8)) ? null : BREACH_SITES[breachOp.siteIdx % BREACH_SITES.length]),
+      loadEnemyModels,
+      setEnemyQuality,
+      getObjectiveSite: () => ((fps.pvpDuelMode || (arenaSystem && (arenaSystem.isSector8 || arenaSystem.isStage))) ? null : BREACH_SITES[breachOp.siteIdx % BREACH_SITES.length]),
       toggleThirdPerson,
       setMultiplayerMode,
       updateRivalNetState,
@@ -5343,13 +5761,13 @@
       },
       setTouchFire: (down) => { fps.mouseDown = down; if (down) triggerFire(true); },
       toggleAds: () => { fps.ads = !fps.ads; },
-      getRadarData: () => ({ active: fps.active, pos: fps.pos, yaw: fps.yaw, enemies, worldBots, drops: groundDrops, supplies: supplyDrops }),
+      getRadarData: () => ({ active: fps.active, pos: fps.pos, yaw: fps.yaw, enemies, worldBots, drops: loot.drops.concat(loot.chests), supplies: supplyDrops }),
       getSector8State: () => sector8State,
       completeRoomMission,
       triggerRelayCore,
       getTargetCount: () => targets.length,
       getEnemyCount: () => getAliveWorldBotCount(),
-      getDropCount: () => groundDrops.length
+      getDropCount: () => loot.drops.length
     };
   }
 

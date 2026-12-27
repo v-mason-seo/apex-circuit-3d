@@ -1580,6 +1580,7 @@
       this.garageMode = 0.0;
       this.adsZoom = 0.0;
       this.supported = false;
+      this.lite = false; // true 면 블룸을 건너뛰고 외곽선과 색 보정만 한다 (저사양용)
 
       try {
         const gl = renderer.getContext();
@@ -1620,6 +1621,12 @@
 
         this.sceneRT = new THREE.WebGLRenderTarget(pw, ph, rtOpts);
         this.sceneRT.texture.name = 'ApexSceneHDR';
+        // 잉크 외곽선용 깊이 텍스처 (지원하지 않는 기기는 외곽선만 빠진다)
+        this.hasDepth = isWebGL2 || !!gl.getExtension('WEBGL_depth_texture');
+        if (this.hasDepth) {
+          this.sceneRT.depthTexture = new THREE.DepthTexture(pw, ph, THREE.UnsignedIntType);
+          this.sceneRT.depthTexture.minFilter = this.sceneRT.depthTexture.magFilter = THREE.NearestFilter;
+        }
         this.bloomA = new THREE.WebGLRenderTarget(Math.max(2, pw >> 1), Math.max(2, ph >> 1), bloomOpts);
         this.bloomB = new THREE.WebGLRenderTarget(Math.max(2, pw >> 1), Math.max(2, ph >> 1), bloomOpts);
         this.bloomWideA = new THREE.WebGLRenderTarget(Math.max(2, pw >> 2), Math.max(2, ph >> 2), bloomOpts);
@@ -1699,6 +1706,13 @@
             tScene: { value: null },
             tBloomTight: { value: null },
             tBloomWide: { value: null },
+            tDepth: { value: null },
+            uInk: { value: 0.0 },
+            uNear: { value: 0.1 },
+            uFar: { value: 1000 },
+            uPixelAngle: { value: 0.001 },
+            uTexel: { value: new THREE.Vector2(1 / pw, 1 / ph) },
+            uLineWidth: { value: 1.0 },
             uBloomStrength: { value: this.bloomStrength },
             uExposure: { value: this.exposure },
             uSpeed: { value: 0.0 },
@@ -1722,7 +1736,72 @@
             uniform float uKillPulse;
             uniform float uDusk;
             uniform float uGarage;
+            uniform sampler2D tDepth;
+            uniform float uInk;
+            uniform float uNear;
+            uniform float uFar;
+            uniform float uPixelAngle;
+            uniform vec2 uTexel;
+            uniform float uLineWidth;
             varying vec2 vUv;
+
+            float lumOf(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+            // 1/z 는 평면 위에서 화면 좌표에 대해 정확히 직선이다.
+            // 그래서 2차 차분이 0이 아닌 곳이 곧 물체 윤곽이나 모서리이고, 비스듬한 바닥에는 선이 생기지 않는다.
+            float invZ(vec2 uv) {
+              return 1.0 / uNear - texture2D(tDepth, uv).x * (1.0 / uNear - 1.0 / uFar);
+            }
+
+            float penHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+            float penNoise(vec2 p) {
+              vec2 i = floor(p), f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(mix(penHash(i), penHash(i + vec2(1.0, 0.0)), f.x),
+                         mix(penHash(i + vec2(0.0, 1.0)), penHash(i + vec2(1.0)), f.x), f.y);
+            }
+
+            // x = 잉크 선, y = 볼록한 모서리 안쪽의 닳은 듯한 밝은 선
+            vec2 inkLine(vec2 uv) {
+              float c = invZ(uv);
+              // 가까울수록 굵게, 펜으로 누른 것처럼 굵기가 들쭉날쭉하게. 좌우 대칭이 깨지지 않도록 정수 픽셀만 쓴다
+              vec2 pen = uv / (uTexel * uLineWidth);
+              float press = 0.55 + 0.95 * penNoise(pen * 0.035);
+              float px = max(1.0, floor(uLineWidth * mix(1.8, 1.0, smoothstep(3.0, 26.0, 1.0 / c)) * press + 0.5));
+              vec2 o = uTexel * px;
+              float l = invZ(uv - vec2(o.x, 0.0)), r = invZ(uv + vec2(o.x, 0.0));
+              float d = invZ(uv - vec2(0.0, o.y)), u = invZ(uv + vec2(0.0, o.y));
+              float a = invZ(uv - o), b = invZ(uv + o);
+              float e = max(max(abs(l + r - 2.0 * c), abs(d + u - 2.0 * c)), abs(a + b - 2.0 * c) * 0.7);
+              float nearest = max(c, max(max(l, r), max(d, u)));
+              float z = 1.0 / nearest;
+              // 24비트 깊이의 반올림 오차는 선으로 보지 않는다
+              float err = 2.5e-7 / uNear;
+              e = max(0.0, e - err) / nearest;
+              float crease = smoothstep(1.1, 2.2, e / (uPixelAngle * px)) * (1.0 - smoothstep(8.0, 38.0, z));
+              float outline = smoothstep(0.035, 0.09, e) * mix(1.0, 0.35, smoothstep(20.0, 260.0, z)) * (1.0 - smoothstep(600.0, 1500.0, z));
+
+              float worn = 0.0;
+              if (z < 26.0) {
+                vec2 w = o * 2.0 + uTexel * uLineWidth;
+                float wl = invZ(uv - vec2(w.x, 0.0)), wr = invZ(uv + vec2(w.x, 0.0));
+                float wd = invZ(uv - vec2(0.0, w.y)), wu = invZ(uv + vec2(0.0, w.y));
+                float h = max(0.0, max(2.0 * c - wl - wr, 2.0 * c - wd - wu) - err) / c;
+                worn = smoothstep(0.8, 1.6, h / (uPixelAngle * (w.x / uTexel.x))) * (1.0 - smoothstep(0.03, 0.05, h))
+                     * smoothstep(0.42, 0.58, penNoise(pen * 0.06 + 31.0)) * (1.0 - smoothstep(12.0, 26.0, z));
+              }
+              return vec2(max(crease * 0.80, outline), worn);
+            }
+
+            // 외곽선이 없는 색 경계의 계단 현상만 가볍게 정리
+            vec3 softSample(vec2 uv) {
+              vec3 m = texture2D(tScene, uv).rgb;
+              vec3 nw = texture2D(tScene, uv + uTexel * vec2(-0.5, -0.5)).rgb;
+              vec3 ne = texture2D(tScene, uv + uTexel * vec2(0.5, -0.5)).rgb;
+              vec3 sw = texture2D(tScene, uv + uTexel * vec2(-0.5, 0.5)).rgb;
+              vec3 se = texture2D(tScene, uv + uTexel * vec2(0.5, 0.5)).rgb;
+              return (min(m, vec3(4.0)) + min(nw, vec3(4.0)) + min(ne, vec3(4.0)) + min(sw, vec3(4.0)) + min(se, vec3(4.0))) * 0.2;
+            }
 
             vec3 acesFilm(vec3 x) {
               const float a = 2.51;
@@ -1742,7 +1821,7 @@
               vec2 uvW = vUv - center * impWarp;
 
               // Peripheral Chromatic Aberration Lens Split on Speed, Nitro & Combat Impacts!
-              float caAmt = (uSpeed * 0.0014 + uBoost * 0.0042 + uImpact * 0.012 + uKillPulse * 0.020) * smoothstep(0.15, 0.72, dist) * (1.0 - uGarage);
+              float caAmt = (uSpeed * 0.0014 + uBoost * 0.0042 + uImpact * 0.007 + uKillPulse * 0.012) * smoothstep(0.15, 0.72, dist) * (1.0 - uGarage);
               vec2 dir = center * caAmt;
               vec3 sceneCol;
               if (caAmt > 0.00015) {
@@ -1757,8 +1836,10 @@
                   sceneCol = mix(sceneCol, blurTap, blurAmt * 0.30);
                 }
               } else {
-                sceneCol = texture2D(tScene, uvW).rgb;
+                sceneCol = softSample(uvW);
               }
+              // 총구 화염·폭발처럼 아주 밝은 곳 위에는 잉크를 덜 올린다
+              vec2 ink = uInk > 0.0 ? inkLine(uvW) * uInk * (1.0 - smoothstep(1.6, 3.5, lumOf(sceneCol))) : vec2(0.0);
 
               vec3 bTight = texture2D(tBloomTight, uvW).rgb;
               vec3 bWide  = texture2D(tBloomWide, uvW).rgb;
@@ -1769,20 +1850,26 @@
               float dynExp = uExposure * (1.0 + uImpact * 0.20 + uKillPulse * 0.38);
               vec3 col = acesFilm(hdr * dynExp);
 
-              // Subtle GTA-6-inspired cinema color grading + UltraKill High-Contrast Kill Pop!
-              float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-              vec3 shadowTint = mix(vec3(0.95, 0.98, 1.05), vec3(1.03, 0.95, 1.04), uDusk);
-              vec3 hiTint     = mix(vec3(1.02, 1.01, 0.98), vec3(1.06, 0.99, 0.93), uDusk);
-              col *= mix(shadowTint, hiTint, smoothstep(0.12, 0.78, lum));
+              // 코믹북 색 보정: 명암을 부드럽게 단계로 묶고, 그늘은 푸르게 밝은 곳은 따뜻하게
+              float lum = lumOf(col);
+              float ls = sqrt(lum) * 9.0;
+              float lq = (floor(ls) + smoothstep(0.25, 0.75, fract(ls))) / 9.0;
+              col *= mix(1.0, lq * lq / max(lum, 0.001), 0.55 * smoothstep(0.01, 0.05, lum));
+              col = mix(col, col * col * (3.0 - 2.0 * col), 0.20);
+              col = col * 0.975 + vec3(0.010, 0.011, 0.016);
+              vec3 shadowTint = mix(vec3(0.88, 0.96, 1.14), vec3(1.02, 0.90, 1.12), uDusk);
+              vec3 hiTint     = mix(vec3(1.09, 1.01, 0.86), vec3(1.11, 0.99, 0.84), uDusk);
+              col *= mix(shadowTint, hiTint, smoothstep(0.08, 0.55, lum));
               if (uKillPulse > 0.02) {
                 col = mix(col, smoothstep(0.04, 0.96, col) * vec3(1.08, 1.03, 0.96), uKillPulse * 0.45);
               }
 
-              // Gentle vibrance boost without clipping skin/paint
-              col = mix(vec3(lum), col, 1.12 + uKillPulse * 0.22);
+              col = max(mix(vec3(lumOf(col)), col, 1.30 + uKillPulse * 0.22), vec3(0.0));
+              col = mix(col, min(col * 1.55 + vec3(0.07, 0.06, 0.045), vec3(1.0)), ink.y * 0.75);
+              col = mix(col, vec3(0.010, 0.008, 0.012), ink.x);
 
               // Filmic lens vignette + crisp golden/crimson impact edge pulse
-              float vig = 1.0 - smoothstep(0.46, 0.98, dist) * (0.28 + uBoost * 0.12 + uImpact * 0.14);
+              float vig = 1.0 - smoothstep(0.46, 0.98, dist) * (0.20 + uBoost * 0.12 + uImpact * 0.14);
               col *= vig;
               col += vec3(0.32, 0.18, 0.04) * uKillPulse * smoothstep(0.38, 0.92, dist);
 
@@ -1819,6 +1906,14 @@
       this.bloomWideB.setSize(Math.max(2, pw >> 2), Math.max(2, ph >> 2));
     }
 
+    dispose() {
+      if (!this.supported) return;
+      [this.sceneRT, this.bloomA, this.bloomB, this.bloomWideA, this.bloomWideB].forEach(rt => rt.dispose());
+      if (this.sceneRT.depthTexture) this.sceneRT.depthTexture.dispose();
+      [this.brightMat, this.blurMat, this.compMat].forEach(m => m.dispose());
+      this.quadMesh.geometry.dispose();
+    }
+
     render(scene, camera) {
       const r = this.renderer;
       if (!this.enabled || !this.supported) {
@@ -1850,46 +1945,48 @@
       r.clear();
       r.render(scene, camera);
 
-      // Pass 1: Bright pass -> bloomA (half res)
-      this.quadMesh.material = this.brightMat;
-      this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
-      r.setRenderTarget(this.bloomA);
-      r.render(this.quadScene, this.quadCam);
+      if (!this.lite) {
+        // Pass 1: Bright pass -> bloomA (half res)
+        this.quadMesh.material = this.brightMat;
+        this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
+        r.setRenderTarget(this.bloomA);
+        r.render(this.quadScene, this.quadCam);
 
-      // Pass 2: Tight blur H & V on half res
-      this.quadMesh.material = this.blurMat;
-      this.blurMat.uniforms.uTexel.value.set(1 / this.bloomA.width, 1 / this.bloomA.height);
-      this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
-      this.blurMat.uniforms.uDir.value.set(1, 0);
-      r.setRenderTarget(this.bloomB);
-      r.render(this.quadScene, this.quadCam);
+        // Pass 2: Tight blur H & V on half res
+        this.quadMesh.material = this.blurMat;
+        this.blurMat.uniforms.uTexel.value.set(1 / this.bloomA.width, 1 / this.bloomA.height);
+        this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
+        this.blurMat.uniforms.uDir.value.set(1, 0);
+        r.setRenderTarget(this.bloomB);
+        r.render(this.quadScene, this.quadCam);
 
-      this.blurMat.uniforms.tDiffuse.value = this.bloomB.texture;
-      this.blurMat.uniforms.uDir.value.set(0, 1);
-      r.setRenderTarget(this.bloomA);
-      r.render(this.quadScene, this.quadCam);
+        this.blurMat.uniforms.tDiffuse.value = this.bloomB.texture;
+        this.blurMat.uniforms.uDir.value.set(0, 1);
+        r.setRenderTarget(this.bloomA);
+        r.render(this.quadScene, this.quadCam);
 
-      // Pass 3: Wide atmospheric bloom on quarter res (2 ping-pong passes)
-      this.blurMat.uniforms.uTexel.value.set(1 / this.bloomWideA.width, 1 / this.bloomWideA.height);
-      this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
-      this.blurMat.uniforms.uDir.value.set(1.4, 0);
-      r.setRenderTarget(this.bloomWideA);
-      r.render(this.quadScene, this.quadCam);
+        // Pass 3: Wide atmospheric bloom on quarter res (2 ping-pong passes)
+        this.blurMat.uniforms.uTexel.value.set(1 / this.bloomWideA.width, 1 / this.bloomWideA.height);
+        this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
+        this.blurMat.uniforms.uDir.value.set(1.4, 0);
+        r.setRenderTarget(this.bloomWideA);
+        r.render(this.quadScene, this.quadCam);
 
-      this.blurMat.uniforms.tDiffuse.value = this.bloomWideA.texture;
-      this.blurMat.uniforms.uDir.value.set(0, 1.4);
-      r.setRenderTarget(this.bloomWideB);
-      r.render(this.quadScene, this.quadCam);
+        this.blurMat.uniforms.tDiffuse.value = this.bloomWideA.texture;
+        this.blurMat.uniforms.uDir.value.set(0, 1.4);
+        r.setRenderTarget(this.bloomWideB);
+        r.render(this.quadScene, this.quadCam);
 
-      this.blurMat.uniforms.tDiffuse.value = this.bloomWideB.texture;
-      this.blurMat.uniforms.uDir.value.set(2.0, 0);
-      r.setRenderTarget(this.bloomWideA);
-      r.render(this.quadScene, this.quadCam);
+        this.blurMat.uniforms.tDiffuse.value = this.bloomWideB.texture;
+        this.blurMat.uniforms.uDir.value.set(2.0, 0);
+        r.setRenderTarget(this.bloomWideA);
+        r.render(this.quadScene, this.quadCam);
 
-      this.blurMat.uniforms.tDiffuse.value = this.bloomWideA.texture;
-      this.blurMat.uniforms.uDir.value.set(0, 2.0);
-      r.setRenderTarget(this.bloomWideB);
-      r.render(this.quadScene, this.quadCam);
+        this.blurMat.uniforms.tDiffuse.value = this.bloomWideA.texture;
+        this.blurMat.uniforms.uDir.value.set(0, 2.0);
+        r.setRenderTarget(this.bloomWideB);
+        r.render(this.quadScene, this.quadCam);
+      }
 
       // Pass 4: Final Filmic Composite to Screen
       this.quadMesh.material = this.compMat;
@@ -1898,7 +1995,16 @@
       this.compMat.uniforms.tBloomWide.value = this.bloomWideB.texture;
       // Suppress bloom & speed blur cleanly while aiming/zoomed so sights & scopes stay RAZOR-SHARP!
       const zoomSharp = 1.0 - Math.min(1.0, this.adsZoom || 0.0) * 0.82;
-      this.compMat.uniforms.uBloomStrength.value = this.bloomStrength * zoomSharp;
+      this.compMat.uniforms.uBloomStrength.value = this.lite ? 0.0 : this.bloomStrength * zoomSharp;
+      const cu = this.compMat.uniforms;
+      cu.uInk.value = this.hasDepth ? 1.0 : 0.0;
+      cu.tDepth.value = this.sceneRT.depthTexture;
+      cu.uNear.value = camera.near;
+      cu.uFar.value = camera.far;
+      cu.uTexel.value.set(1 / this.sceneRT.width, 1 / this.sceneRT.height);
+      cu.uPixelAngle.value = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / this.sceneRT.height;
+      // 해상도와 관계없이 비슷한 굵기 (720p 기준 약 1px, 양쪽으로 그려져 2px 남짓)
+      cu.uLineWidth.value = Math.max(1, Math.round(this.sceneRT.height / 720));
       this.compMat.uniforms.uExposure.value = this.exposure;
       this.compMat.uniforms.uSpeed.value = this.speedFactor * zoomSharp;
       this.compMat.uniforms.uBoost.value = this.boostFactor * zoomSharp;

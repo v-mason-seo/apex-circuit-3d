@@ -275,7 +275,7 @@
       lampWarm:  new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffcf86, emissiveIntensity: 2.4 }),
       glassPane: new THREE.MeshPhysicalMaterial({ color: 0xa5d8f3, roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.34, side: THREE.DoubleSide }),
       heliLine:  new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.88, depthWrite: false }),
-      laserRed:  new THREE.MeshBasicMaterial({ color: 0xff1e38, transparent: true, opacity: 0.88 }),
+      laserRed:  new THREE.MeshBasicMaterial({ color: 0xff1e38, transparent: true, opacity: 0.88, depthWrite: false }),
       portalCyan:new THREE.MeshBasicMaterial({ color: 0x00f5d4, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
       ziplineMat:new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 }),
       fuseBody:  new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.65, roughness: 0.42, metalness: 0.5 }),
@@ -570,7 +570,7 @@
         barrel.rotation.x = Math.PI * 0.5; barrel.position.set(0, -0.05, 0.88);
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.20, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2238 }));
         eye.position.set(0, 0.08, 0.58);
-        const laser = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 34, 6), new THREE.MeshBasicMaterial({ color: 0xff2238, transparent: true, opacity: 0.55 }));
+        const laser = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 34, 6), new THREE.MeshBasicMaterial({ color: 0xff2238, transparent: true, opacity: 0.55, depthWrite: false }));
         laser.rotation.x = Math.PI * 0.5; laser.position.set(0, 0, 17.5);
         laser.visible = false;
         head.add(pod, barrel, eye, laser);

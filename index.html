@@ -7,11 +7,15 @@
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>APEX STRIKE 3D — TACTICAL FPS</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Black+Han+Sans&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="toon-ui.css">
 </head>
 
 <body class="dark">
@@ -57,7 +61,7 @@
 
     <div class="title-layout">
       <div class="title-left">
-        <div class="title-eyebrow">TACTICAL COMBAT SIMULATOR · PURE FPS</div>
+        <div class="title-eyebrow">DEMONS · PSYCHOS · CRAZY GUNS</div>
         <h1 class="title-logo">APEX<br><span class="accent-word">STRIKE</span> 3D</h1>
         <div class="title-subbar">
           <div class="title-line"></div>
@@ -78,10 +82,14 @@
       <nav class="title-menu" aria-label="메인 메뉴">
         <div class="map-mode-panel" role="group" aria-label="맵 종류 및 크기 선택">
           <div class="map-kind-bar">
-            <button type="button" class="map-kind-btn active" data-kind="urban">도시 배틀로얄</button>
+            <button type="button" class="map-kind-btn active" data-kind="stage">스테이지 1 · 점령당한 연구동</button>
+            <button type="button" class="map-kind-btn" data-kind="urban">도시 대난투</button>
             <button type="button" class="map-kind-btn" data-kind="sector8">8섹터 미로 캠페인</button>
           </div>
-          <div class="map-size-bar" id="size-bar-urban">
+          <div class="sector8-info-pill" id="size-bar-stage">
+            들어갈 때마다 바뀌는 건물을 돌파해 보스를 처치하세요 · 총은 2자루까지
+          </div>
+          <div class="map-size-bar" id="size-bar-urban" style="display:none;">
             <button type="button" class="map-size-btn active" data-scale="2">2× 대형 (200명)</button>
             <button type="button" class="map-size-btn" data-scale="4">4× 초대형 (400명)</button>
           </div>
@@ -109,7 +117,21 @@
       </nav>
     </div>
 
-    <div class="title-footer">WASD 이동 · LMB 사격 · RMB 정조준 · R 재장전 · G 수류탄 · Z 정찰 · F 나이프 · B 상점 · H 회복 · Q 불릿타임 · V 대시 · C 슬라이드 · SPACE×2 이단점프 · P 3인칭</div>
+    <div class="title-footer">WASD 이동 · LMB 사격 · RMB 정조준 · R 재장전 · G 수류탄 · Z 정찰 · 휠·F 나이프 · X 궁극기 · E 총 줍기 · M 지도 · B 가방/상점 · H 회복 · Q 불릿타임 · V 대시 · C 슬라이드 · SPACE×2 이단점프 · P 3인칭</div>
+  </section>
+
+  <!-- 캐릭터 선택. 3D 모델은 player-heroes.js 가 뒤의 캔버스에 그린다 -->
+  <section id="screen-char" class="game-screen" aria-label="캐릭터 선택">
+    <h2 class="char-title">캐릭터를 고르세요</h2>
+    <div id="char-loading" role="status"></div>
+    <div class="char-cards" role="radiogroup" aria-label="캐릭터">
+      <button type="button" class="char-card" id="char-card-east" role="radio"></button>
+      <button type="button" class="char-card" id="char-card-west" role="radio"></button>
+    </div>
+    <div class="char-nav">
+      <button type="button" id="btn-char-back" class="btn-arcade secondary">뒤로 [ESC]</button>
+      <button type="button" id="btn-char-go" class="btn-arcade start"></button>
+    </div>
   </section>
 
   <!-- =========================================================
@@ -234,7 +256,7 @@
     <div class="screen-header">
       <div class="screen-step">TACTICAL FIELD MANUAL</div>
       <h2 class="screen-title">전술 조작법 &amp; 작전 가이드</h2>
-      <p class="screen-sub">즉각 반응 히트스캔 사격 · 5슬롯 파츠 튜닝 · 8섹터 미로 기믹과 도시 최종 보스를 제압하세요</p>
+      <p class="screen-sub">즉각 반응 히트스캔 사격 · 5슬롯 파츠 튜닝 · 스킬 달린 총을 주워 악마와 사이코를 쓸어버리세요</p>
     </div>
 
     <div class="howto-grid howto-grid-6">
@@ -246,7 +268,7 @@
       <div class="howto-item">
         <strong>전술 유틸리티 &amp; 회복</strong>
         <div class="hk-row"><kbd>G</kbd> 세열 수류탄 (균열 벽 폭파 가능) <kbd>Z</kbd> 정찰 펄스 (벽 투시)</div>
-        <div class="hk-row"><kbd>F</kbd> 전술 나이프 (근접 즉살·유리 파쇄) <kbd>H</kbd> 구급상자 (+65 HP)</div>
+        <div class="hk-row"><kbd>F</kbd> 전술 나이프 (근접 베기·유리 파쇄) <kbd>H</kbd> 구급상자 (+65 HP)</div>
       </div>
       <div class="howto-item">
         <strong>고속 전술 기동 &amp; 시점</strong>
@@ -254,9 +276,20 @@
         <div class="hk-row"><kbd>SPACE×2</kbd> 이단 점프 <kbd>P</kbd> 1인칭↔3인칭 전환 <kbd>ESC</kbd> 일시정지</div>
       </div>
       <div class="howto-item">
-        <strong>전술 무기고 [B] &amp; 건스미스</strong>
-        <div class="hk-row"><kbd>B</kbd> 상점 — 처치 포인트로 무기 5종 · 5슬롯 공유 파츠 18종 구매</div>
-        <div class="hk-row">총구·조준경·하부·개머리판·탄창을 자유 조합 (스탯 실시간 반영)</div>
+        <strong>캐릭터 &amp; 궁극기</strong>
+        <div class="hk-row"><kbd>X</kbd> 적을 처치하고 피해를 주면 게이지가 차고, 가득 차면 발동합니다</div>
+        <div class="hk-row">동양 류운 — 3초간 투명·무적 쌍검 · 서양 브란트 — 5초간 체력·공격력 2배 (1:1 결투에서는 사용 불가)</div>
+      </div>
+      <div class="howto-item">
+        <strong>총기 스킬 &amp; 획득</strong>
+        <div class="hk-row"><kbd>E</kbd> 떨어진 총 줍기 · 상자 열기 — 일반 1 · 희귀 2 · 전설 3개의 스킬</div>
+        <div class="hk-row"><kbd>B</kbd> 무기고 — 스킬 16종 교체([4] 탭) · 무기 5종 · 파츠 18종</div>
+      </div>
+      <div class="howto-item">
+        <strong>스테이지 · 지도 · 레벨</strong>
+        <div class="hk-row"><kbd>M</kbd> 또는 미니맵 클릭 — 지나온 곳만 보이는 지도 · <kbd>B</kbd> 가방(총 2자루)과 캐릭터</div>
+        <div class="hk-row">마우스 휠로 총과 나이프를 바꿔 들고, 나이프는 좌클릭으로 벱니다</div>
+        <div class="hk-row">방에 들어가면 문이 잠기고, 적을 모두 처치하면 열립니다. 붉은 문 너머가 보스 · 레벨이 오르면 체력과 치명타 상승</div>
       </div>
       <div class="howto-item">
         <strong>8섹터 미로 7대 기믹 &amp; 미션</strong>
@@ -264,7 +297,7 @@
         <div class="hk-row">텔레포터 · 집라인 · 균열 벽 폭파 · 방 클리어 보상 금고 · 최종 30초 탈출</div>
       </div>
       <div class="howto-item">
-        <strong>도시 배틀로얄 &amp; 최종 보스</strong>
+        <strong>도시 대난투 &amp; 최종 보스</strong>
         <div class="hk-row">2×(200명) / 4×(400명) 외곽 투입 · 자기장 축소 생존전</div>
         <div class="hk-row">최종 자기장 도달 시 4패턴 <b>APEX VALKYRIE</b> 건십 출현 (주황 터빈 약점 2×)</div>
       </div>
@@ -661,8 +694,9 @@
           <div class="pause-card-title">핵심 조작 단축키</div>
           <div class="pause-keys-list">
             <div><kbd>LMB / RMB</kbd><span>사격 / 정조준</span></div>
-            <div><kbd>B</kbd><span>전술 무기고 상점</span></div>
+            <div><kbd>B</kbd><span id="pause-key-b">전술 무기고 상점</span></div>
             <div><kbd>G / Z / F</kbd><span>수류탄 / 정찰 / 나이프</span></div>
+            <div><kbd>X</kbd><span>캐릭터 궁극기</span></div>
             <div><kbd>H / Q / V</kbd><span>회복 / 불릿타임 / 대시</span></div>
             <div><kbd>C / P / R</kbd><span>슬라이드 / 3인칭 / 재장전</span></div>
           </div>
@@ -928,7 +962,6 @@
     </div>
     <div id="fps-score-pop" style="display:none;"></div>
     <div id="fps-lock-hint" style="display:none;"></div>
-    <div id="fps-pickup-prompt" style="display:none;"></div>
     <div id="fps-car-prompt" style="display:none;"></div>
 
     <div id="fps-top-bar">
@@ -952,7 +985,7 @@
     <div id="fps-utility-bar">
       <span class="util-slot" id="util-frag"><b>[G]</b> 수류탄 <i>2</i></span>
       <span class="util-slot" id="util-recon"><b>[Z]</b> 정찰 <i>2</i></span>
-      <span class="util-slot" id="util-knife"><b>[F]</b> 나이프</span>
+      <span class="util-slot" id="util-knife"><b>[휠·F]</b> 나이프</span>
     </div>
 
     <div id="fps-vitals-panel">
@@ -982,6 +1015,7 @@
         <div class="fps-wp-meta">
           <div id="fps-weapon-cat">1인칭 [P]</div>
           <div id="fps-weapon-name">권총 (M9A3)</div>
+          <div id="fps-gun-skills"></div>
         </div>
         <div class="fps-ammo-box">
           <span id="fps-ammo-cur">15</span>
@@ -999,6 +1033,7 @@
         <button id="mfps-ads" class="mfps-btn" type="button">ADS</button>
         <button id="mfps-reload" class="mfps-btn" type="button">R</button>
         <button id="mfps-frag" class="mfps-btn" type="button">수류탄</button>
+        <button id="mfps-ult" class="mfps-btn" type="button">궁극기</button>
         <button id="mfps-recon" class="mfps-btn" type="button">정찰</button>
         <button id="mfps-heal" class="mfps-btn" type="button">회복</button>
         <button id="mfps-shop" class="mfps-btn gold" type="button">상점</button>
@@ -1083,7 +1118,7 @@
             <span id="armory-points-val" class="armory-points-pill">0 P</span>
             <span id="armory-pts-delta" class="armory-pts-delta"></span>
           </div>
-          <span class="armory-key-hint">[1~3] 탭 전환 · 클릭 즉시 구매/장착</span>
+          <span class="armory-key-hint">[1~4] 탭 전환 · 클릭 즉시 구매/장착</span>
           <button id="btn-close-armory" class="pill-btn armory-close-btn" type="button">전투 복귀 [B]</button>
         </div>
       </div>
@@ -1093,19 +1128,59 @@
     </div>
   </div>
 
+  <!-- 캐릭터 궁극기 게이지 (player-heroes.js) -->
+  <div id="hero-ult"><div class="hu-ring"><span id="hero-ult-icon"></span></div><div class="hu-text"><b id="hero-ult-name"></b><span id="hero-ult-val"></span></div></div>
+  <div id="hero-ult-fx" aria-hidden="true"></div>
+
+  <!-- 스테이지 모드 HUD 와 지도·가방 창 (stage-run.js) -->
+  <div id="stage-hud">
+    <div id="stage-boss"><b id="stage-boss-name"></b><div class="sb-track"><div id="stage-boss-fill"></div></div></div>
+    <div id="stage-level"><b id="stage-lv">LV.1</b><div class="sl-track"><div id="stage-xp-fill"></div></div><span id="stage-crit"></span></div>
+    <div id="stage-levelup" aria-live="polite"></div>
+    <div id="stage-map-hint">지도 [M]</div>
+  </div>
+  <div id="stage-panel" role="dialog" aria-label="지도와 가방" data-view="map">
+    <div class="sp-top">
+      <button type="button" class="sp-tab" data-view-btn="map">지도 [M]</button>
+      <button type="button" class="sp-tab" data-view-btn="bag">가방 [B]</button>
+      <button id="btn-stage-close" class="btn-arcade start" type="button">전투 복귀 [ESC]</button>
+    </div>
+    <div class="sp-map"><canvas id="stage-map-canvas"></canvas>
+      <div class="sp-legend"><span style="--c:#4cc9ff">현재 위치</span><span style="--c:#ffc815">지나온 길 · 상자</span><span style="--c:#38e8c0">문</span><span style="--c:#c04dff">정예의 문</span><span style="--c:#ff3b1f">보스의 문</span><span style="--c:#4ade80">✔ 확보한 방</span></div>
+    </div>
+    <div class="sp-side">
+      <div id="sp-stats"></div>
+      <h3 id="sp-bag-title">가방</h3>
+      <div id="sp-bag"></div>
+    </div>
+  </div>
+
+  <!-- 바닥에 떨어진 총 정보. 휴대폰에서는 눌러서 줍는다 -->
+  <div id="gun-card"></div>
+
   <div id="toast" style="display:none;"></div>
 
+  <script src="toon-style.js"></script>
   <script src="shaders-fx.js"></script>
+  <script src="sound-samples.js"></script>
   <script src="sound-fx.js"></script>
   <script src="human-rig.js"></script>
+  <script src="enemy-rig.js"></script>
   <script src="cars-hd.js"></script>
   <script src="world-hd.js"></script>
   <script src="landmarks-hd.js"></script>
   <script src="physics-engine.js"></script>
   <script src="arena-map.js"></script>
   <script src="sector8-map.js"></script>
+  <script src="dungeon-map.js"></script>
   <script src="weapons-hd.js"></script>
   <script src="combat-director.js"></script>
+  <script src="demon-rig.js"></script>
+  <script src="enemy-ai.js"></script>
+  <script src="weapon-skills.js"></script>
+  <script src="gun-loot.js"></script>
+  <script src="stage-run.js"></script>
+  <script src="player-heroes.js"></script>
   <script src="fps-system.js"></script>
   <script src="game.js"></script>
 </body>

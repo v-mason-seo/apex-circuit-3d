@@ -1,0 +1,19 @@
+audio/ 의 녹음은 모두 CC0(퍼블릭 도메인)이며 OpenGameArt.org 에서 받아 자르고 겹쳐 가공했다. 출처 표기 의무는 없다.
+whoosh_*, debris_* 는 직접 합성(debris는 아래 충격음 조각을 재배열)했다.
+
+총성            The Free Firearm Sound Library          https://opengameart.org/content/the-free-firearm-sound-library
+산탄총 장전      Shotgun Reload Sound effects            https://opengameart.org/content/shotgun-reload-sound-effects
+탄창·노리쇠      Handgun Reload / Gun reload sounds / Gun Reload Sound Effects (Brian MacIntosh)
+                https://opengameart.org/content/handgun-reload-sound-effect
+                https://opengameart.org/content/gun-reload-sounds
+                https://opengameart.org/content/gun-reload-sound-effects
+로켓·폭발        25 CC0 bang / firework SFX, Chunky Explosion
+                https://opengameart.org/content/25-cc0-bang-firework-sfx
+                https://opengameart.org/content/chunky-explosion
+타격·재질        Impact (Iwan 'qubodup' Gabovitch), 100 CC0 SFX
+                https://opengameart.org/content/impact
+                https://opengameart.org/content/100-cc0-sfx
+살점·뼈          2 wooden squish splatter sequences      https://opengameart.org/content/2-wooden-squish-splatter-sequences
+적 목소리        80 CC0 creature SFX, 80 CC0 creture SFX #2
+                https://opengameart.org/content/80-cc0-creature-sfx
+                https://opengameart.org/content/80-cc0-creture-sfx-2

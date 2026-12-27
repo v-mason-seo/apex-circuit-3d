@@ -192,16 +192,20 @@
       groundMesh.updateMatrix();
       scene.add(groundMesh);
 
-      function applyGraphicsQuality(q, silent = false) {
+      function applyGraphicsQuality(q, silent = false, auto = false) {
         gfxQuality = q;
-        try { localStorage.setItem('apex_gfx_quality', q); } catch (e) {}
+        // 자동 조절은 이번 실행에만 적용하고, 직접 고른 값만 저장한다
+        if (!auto) { try { localStorage.setItem('apex_gfx_quality', q); } catch (e) {} }
+        if (fpsSystem && fpsSystem.setEnemyQuality) fpsSystem.setEnemyQuality();
         const dprCap = q === 'ultra' ? (isMobileDevice ? 1.15 : 1.85) : (q === 'high' ? (isMobileDevice ? 1.0 : 1.35) : (isMobileDevice ? 0.85 : 1.0));
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
         const useShadows = q !== 'fast' && (!isMobileDevice || q === 'ultra');
         renderer.shadowMap.enabled = useShadows;
         dirLight.castShadow = useShadows;
         renderer.shadowMap.needsUpdate = useShadows;
-        postFX.enabled = postFX.supported && (q === 'ultra' || (!isMobileDevice && q === 'high'));
+        // 카툰 외곽선은 모든 품질에서 켜고, 저사양에서는 블룸만 뺀다
+        postFX.enabled = postFX.supported;
+        postFX.lite = q === 'fast' || (isMobileDevice && q !== 'ultra');
         const baseBloom = state.timeMode === 'day' ? 0.28 : (state.timeMode === 'sunset' ? 0.44 : 0.62);
         postFX.bloomStrength = q === 'ultra' ? baseBloom : baseBloom * 0.72;
         renderer.toneMapping = postFX.enabled ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
@@ -220,6 +224,11 @@
       const skidGroup = new THREE.Group();
       const arenaGroup = new THREE.Group();
       scene.add(sceneryGroup, trackGroup, padGroup, decoGroup, skidGroup, arenaGroup);
+      // 숨겨 둔 레이싱용 그룹은 위치 계산도 건너뛴다 (다시 보이면 자동으로 재개)
+      [sceneryGroup, trackGroup, padGroup, decoGroup].forEach(grp => {
+        const base = grp.updateMatrixWorld;
+        grp.updateMatrixWorld = function (force) { if (this.visible) base.call(this, force); };
+      });
 
       /* =========================================================
          3. PROCEDURAL CANVAS TEXTURES (CHECKER + BOOST/JUMP PADS)
@@ -1732,7 +1741,9 @@
       });
       const urbanArena = window.ApexArena.createArenaSystem();
       const sector8Arena = window.ApexSector8 ? window.ApexSector8.createSector8System() : null;
-      let activeArenaImpl = urbanArena;
+      const stageArena = window.ApexDungeon ? window.ApexDungeon.createDungeonSystem() : null;
+      const arenaOf = kind => (kind === 'stage' && stageArena) || (kind === 'sector8' && sector8Arena) || urbanArena;
+      let activeArenaImpl = arenaOf('stage'); // 기본 모드는 스테이지
       arenaSystem = new Proxy({}, {
         get(_, prop) {
           const val = activeArenaImpl[prop];
@@ -1756,6 +1767,7 @@
         weaponsHD,
         arenaSystem,
         physicsWorld,
+        getEnemyQuality: () => (isMobileDevice ? 'mobile' : gfxQuality),
         getCarObject: () => carGroup,
         getWorldRaycastTargets: () => arenaSystem.getRaycastMeshes(),
         getAudioCtx: () => { initAudio(); return audio.ctx; },
@@ -3352,6 +3364,7 @@
         mmBgCtx.clearRect(0, 0, W, H);
         const pad = 14;
         mmMetrics.dirty = false;
+        if (arenaSystem && arenaSystem.isStage) return; // 스테이지 지도는 매번 stage-run.js 가 그린다
 
         const mmWrapEl = document.getElementById('hud-minimap');
         if (mmWrapEl) mmWrapEl.classList.toggle('rect-mode', !!(arenaSystem && arenaSystem.isSector8));
@@ -3441,6 +3454,7 @@
         lastMinimapTs = now;
         if (mmMetrics.dirty) rebuildMinimapCache();
         mmCtx.clearRect(0, 0, mmCanvas.width, mmCanvas.height);
+        if (fpsSystem && fpsSystem.stage.active) { fpsSystem.stage.drawMini(mmCtx, mmCanvas.width, mmCanvas.height); return; }
         mmCtx.drawImage(mmBgCanvas, 0, 0);
 
         const toX = x => mmMetrics.ox + (x - mmMetrics.minX) * mmMetrics.scale;
@@ -3581,6 +3595,8 @@
           return;
         }
 
+        if (gameScreen === 'char') { if (!e.repeat && charSelect.key(code)) e.preventDefault(); return; }
+
         if (code === 'Escape') {
           if (gameScreen === 'race' && fpsSystem && fpsSystem.fps.active) {
             if (fpsSystem.fps.armoryOpen) {
@@ -3623,9 +3639,15 @@
           if (code === 'Enter' || code === 'Space') {
             e.preventDefault();
             initAudio();
-            setGameScreen('race');
+            setGameScreen('char');
           }
           return;
+        }
+
+        // 스테이지: [M] 지도·가방. 창이 열려 있을 때 [1][2] 총, [3] 나이프
+        if (gameScreen === 'race' && fpsSystem && fpsSystem.stage.active && fpsSystem.fps.active) {
+          if (code === 'KeyM' && !e.repeat) { e.preventDefault(); fpsSystem.toggleArmory('map'); return; }
+          if (fpsSystem.fps.armoryOpen && /^Digit[123]$/.test(code) && !e.repeat) { fpsSystem.equipWeapon(Number(code.slice(5)) - 1, false); return; }
         }
 
         // Pause Menu Shortcuts: [B] Armory / [R] Restart!
@@ -3637,10 +3659,11 @@
 
         // Armory Tab Quick Shortcuts: [1] Weapons / [2] Parts / [3] Gear / [B/Tab] Close!
         if (gameScreen === 'race' && fpsSystem && fpsSystem.fps.armoryOpen) {
-          if ((code === 'KeyB' || code === 'Tab') && !e.repeat) { e.preventDefault(); fpsSystem.toggleArmory(); return; }
+          if ((code === 'KeyB' || code === 'Tab') && !e.repeat) { e.preventDefault(); fpsSystem.toggleArmory('bag'); return; }
           if (code === 'Digit1' && !e.repeat) { fpsSystem.setArmoryTab('weapons'); return; }
           if (code === 'Digit2' && !e.repeat) { fpsSystem.setArmoryTab('parts'); return; }
           if (code === 'Digit3' && !e.repeat) { fpsSystem.setArmoryTab('gear'); return; }
+          if (code === 'Digit4' && !e.repeat) { fpsSystem.setArmoryTab('skills'); return; }
           return;
         }
 
@@ -3661,7 +3684,9 @@
         if (gameScreen === 'race' && fpsSystem && fpsSystem.fps.active) {
           if (code === 'KeyG' && !e.repeat) { fpsSystem.throwUtility('frag'); return; }
           if (code === 'KeyZ' && !e.repeat) { fpsSystem.triggerReconPulse(); return; }
-          if (code === 'KeyF' && !e.repeat) { fpsSystem.triggerKnifeSlash(); return; }
+          if (code === 'KeyX' && !e.repeat) { fpsSystem.activateUlt(); return; }
+          if (code === 'KeyF' && !e.repeat) { fpsSystem.toggleKnife(); return; }
+          if (code === 'KeyE' && !e.repeat) { fpsSystem.interact(); return; }
           if (code === 'KeyP' && !e.repeat) {
             fpsSystem.toggleThirdPerson();
             return;
@@ -3685,7 +3710,7 @@
           }
           if ((code === 'KeyB' || code === 'Tab') && !e.repeat) {
             e.preventDefault();
-            fpsSystem.toggleArmory();
+            fpsSystem.toggleArmory('bag');
             return;
           }
           if (code === 'KeyR' && !e.repeat) {
@@ -4169,11 +4194,16 @@
         }
 
         postFX.duskFactor = isSunset ? 1.0 : 0.0;
-        postFX.exposure = isDay ? 0.96 : (isSunset ? 1.06 : 1.12);
+        postFX.exposure = isDay ? 1.0 : (isSunset ? 1.28 : 1.25);
         const baseBloom = isDay ? 0.28 : (isSunset ? 0.44 : 0.62);
         postFX.bloomStrength = gfxQuality === 'ultra' ? baseBloom : baseBloom * 0.72;
         postFX.garageMode = gameScreen === 'car' ? 1.0 : 0.0;
 
+        if (activeArenaImpl === stageArena && gameScreen !== 'car') { // 실내는 시간대와 상관없이 형광등 아래
+          scene.fog.color.setHex(0x1b2230); scene.background.setHex(0x0b0e14);
+          postFX.duskFactor = 0.15; postFX.exposure = 1.0;
+          postFX.bloomStrength = gfxQuality === 'ultra' ? 0.3 : 0.2;
+        }
         carSystemHD.headlightConeMat.opacity = (gameScreen === 'car' || isDay) ? 0.0 : (isSunset ? 0.04 : 0.11);
         syncEnvMap();
       }
@@ -4214,6 +4244,10 @@
           dirLight.intensity = 0.92;
           headSpot.intensity = 4.4;
         }
+        if (activeArenaImpl === stageArena) {
+          hemiLight.color.setHex(0xE8EEF6); hemiLight.groundColor.setHex(0x5A5148); hemiLight.intensity = 0.5;
+          dirLight.color.setHex(0xFFF0D8); dirLight.intensity = 0.55;
+        }
 
         if (groundMat.map) groundMat.map.dispose();
         if (groundMat.normalMap) groundMat.normalMap.dispose();
@@ -4231,6 +4265,12 @@
       function applyTheme(dark) {
         applyTimeOfDay(dark ? 'night' : 'sunset', false);
       }
+
+      const charSelect = window.ApexHeroes.createSelectScreen({
+        gunMesh: () => weaponsHD.createPickupMesh(2),
+        onBack: () => setGameScreen('title'),
+        onConfirm: id => { initAudio(); fpsSystem.heroes.select(id); setGameScreen('race'); }
+      });
 
       function setGameScreen(name, opts = {}) {
         gameScreen = name;
@@ -4254,6 +4294,8 @@
 
         document.getElementById('screen-title').classList.toggle('active', name === 'title');
         document.getElementById('screen-map').classList.toggle('active', name === 'map');
+        document.getElementById('screen-char').classList.toggle('active', name === 'char');
+        if (name === 'char') charSelect.open(fpsSystem.heroes.hero.id);
         document.getElementById('screen-car').classList.toggle('active', name === 'car');
         document.getElementById('screen-howto').classList.toggle('active', name === 'howto');
         const giftEl = document.getElementById('screen-gift');
@@ -4292,17 +4334,24 @@
             // Slower, rewarding tactical economy: start with 60P (earn M4A1/parts through combat!)
             if ((player.points || 0) < 60) { player.points = 60; saveProfile(); }
             const chosenKind = (mp.inRace && mp.mpMapKind) ? mp.mpMapKind : state.mapKind;
-            activeArenaImpl = (chosenKind === 'sector8' && sector8Arena) ? sector8Arena : urbanArena;
+            activeArenaImpl = arenaOf(chosenKind);
+            applyTimeOfDay(state.timeMode); // 실내(스테이지)와 야외의 조명을 맞춘다
             if (arenaSystem) {
-              if (activeArenaImpl === sector8Arena) {
+              if (activeArenaImpl === stageArena) {
+                stageArena.buildArena({ arenaGroup, physicsWorld }); // 부를 때마다 새 지도
+              } else if (activeArenaImpl === sector8Arena) {
                 sector8Arena.buildArena({ arenaGroup, physicsWorld });
               } else {
                 urbanArena.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
               }
               mmMetrics.dirty = true;
             }
+            fpsSystem.selectHero(fpsSystem.heroes.hero.id); // 멀티플레이처럼 선택 화면을 거치지 않아도 마지막 캐릭터로
             fpsSystem.resetRunState();
-            if (activeArenaImpl === sector8Arena && sector8Arena.getPlayerSpawn) {
+            if (activeArenaImpl === stageArena) {
+              const sp = stageArena.getPlayerSpawn(); // enterFPS 가 오른쪽으로 3.6m 옮기므로 미리 되돌린다
+              fpsSystem.enterFPS(new THREE.Vector3(sp.x - Math.cos(sp.heading) * 3.6, 0, sp.z + Math.sin(sp.heading) * 3.6), sp.heading, 0);
+            } else if (activeArenaImpl === sector8Arena && sector8Arena.getPlayerSpawn) {
               const sp = sector8Arena.getPlayerSpawn();
               fpsSystem.enterFPS(new THREE.Vector3(sp.x, sp.y, sp.z), sp.heading, 0);
             } else {
@@ -4322,6 +4371,11 @@
               if (sb) sb.textContent = mp.inRace
                 ? (mp.fpsMode === 'pve' ? 'PVE 처치 경쟁 — 제한 시간 내 더 많은 적을 사살하라' : '1:1 실제 결투 — 상대를 제압하고 라운드를 선점하라')
                 : (isS8Now ? '8개 구역 랜덤 미션 돌파 · 7대 기믹 활용 · 최종 30초 탈출' : `${state.mapScale === 4 ? 400 : 200}명 전장 투입 · 자기장 생존 · 최종 건십 보스 제압`);
+              if (activeArenaImpl === stageArena) {
+                const st = fpsSystem.stage.STAGE;
+                if (tt) tt.textContent = `STAGE ${st.no}`;
+                if (sb) sb.textContent = `${st.name} · 방을 돌파하고 ${st.boss.name}을 처치하라`;
+              }
               depOv.classList.add('active');
               if (fpsSystem.playDeployCue) fpsSystem.playDeployCue();
               setTimeout(() => { depOv.classList.remove('active'); }, 1250);
@@ -4382,6 +4436,7 @@
         gfxBtnEl.addEventListener('click', () => {
           const order = ['ultra', 'high', 'fast'];
           const next = order[(order.indexOf(gfxQuality) + 1) % order.length];
+          setGfxManual();
           applyGraphicsQuality(next, false);
         });
       }
@@ -4481,6 +4536,7 @@
         const pGfx = document.getElementById('btn-pause-gfx');
         if (pGfx) pGfx.addEventListener('click', () => {
           const order = ['ultra', 'high', 'fast'];
+          setGfxManual();
           applyGraphicsQuality(order[(order.indexOf(gfxQuality) + 1) % order.length], false);
           syncPauseSettingsUI();
         });
@@ -4539,10 +4595,16 @@
         if (mRel) mRel.addEventListener('click', () => { if (fpsSystem) fpsSystem.startReload(); });
         const mFrag = document.getElementById('mfps-frag');
         if (mFrag) mFrag.addEventListener('click', () => { if (fpsSystem) fpsSystem.throwUtility('frag'); });
+        const mUlt = document.getElementById('mfps-ult');
+        if (mUlt) mUlt.addEventListener('click', () => { if (fpsSystem) fpsSystem.activateUlt(); });
         const mRecon = document.getElementById('mfps-recon');
         if (mRecon) mRecon.addEventListener('click', () => { if (fpsSystem) fpsSystem.triggerReconPulse(); });
         const mHeal = document.getElementById('mfps-heal');
         if (mHeal) mHeal.addEventListener('click', () => { if (fpsSystem) fpsSystem.useMedkit(); });
+        const miniEl = document.getElementById('hud-minimap'); // 미니맵을 누르면 전체 지도
+        if (miniEl) miniEl.addEventListener('click', () => { if (fpsSystem && fpsSystem.stage.active && fpsSystem.fps.active) fpsSystem.toggleArmory('map'); });
+        const panelClose = document.getElementById('btn-stage-close');
+        if (panelClose) panelClose.addEventListener('click', () => { if (fpsSystem && fpsSystem.fps.armoryOpen) fpsSystem.toggleArmory(); });
         const mShop = document.getElementById('mfps-shop');
         if (mShop) mShop.addEventListener('click', () => { if (fpsSystem) fpsSystem.toggleArmory(); });
         document.getElementById('btn-sound-toggle').addEventListener('click', () => {
@@ -6821,21 +6883,25 @@
       });
 
       // Map Kind & Size Selector: Urban Warzone (2x/4x) vs Sector-8 Single Winding Valorant 8-Room Campaign!
-      state.mapKind = 'urban';
+      state.mapKind = 'stage';
+      const stageInfo = document.getElementById('size-bar-stage');
       state.mapScale = 2;
       const urbanSizeBar = document.getElementById('size-bar-urban');
       const sector8SizeBar = document.getElementById('size-bar-sector8');
       document.querySelectorAll('.map-kind-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          const kind = btn.dataset.kind === 'sector8' ? 'sector8' : 'urban';
+          const kind = ['stage', 'sector8'].includes(btn.dataset.kind) ? btn.dataset.kind : 'urban';
+          if (stageInfo) stageInfo.style.display = kind === 'stage' ? 'block' : 'none';
           state.mapKind = kind;
           document.querySelectorAll('.map-kind-btn').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
           if (urbanSizeBar) urbanSizeBar.style.display = kind === 'urban' ? 'grid' : 'none';
           if (sector8SizeBar) sector8SizeBar.style.display = kind === 'sector8' ? 'block' : 'none';
           // Live 3D Title Background Preview Switch (Urban Warzone <-> Sector-8 Labyrinth!)
-          activeArenaImpl = (kind === 'sector8' && sector8Arena) ? sector8Arena : urbanArena;
+          activeArenaImpl = arenaOf(kind);
+          applyTimeOfDay(state.timeMode);
           if (arenaSystem) {
-            if (activeArenaImpl === sector8Arena) sector8Arena.buildArena({ arenaGroup, physicsWorld });
+            if (activeArenaImpl === stageArena) stageArena.buildArena({ arenaGroup, physicsWorld });
+            else if (activeArenaImpl === sector8Arena) sector8Arena.buildArena({ arenaGroup, physicsWorld });
             else urbanArena.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
             mmMetrics.dirty = true;
             renderer.shadowMap.needsUpdate = true;
@@ -6859,7 +6925,7 @@
           const ok = await loginWithNickname(typed, false);
           if (!ok && typed.toLowerCase() === 'mason') return;
         }
-        setGameScreen('race');
+        setGameScreen('char');
       });
       document.getElementById('btn-title-multi').addEventListener('click', async () => {
         initAudio();
@@ -7161,6 +7227,54 @@
       let lastRenderTs = 0;
       let shadowTick = 0;
       let mobFpsAcc = 0, mobFpsFrames = 0;
+      // PC 자동 품질: 전투 중 45fps 미만이 이어지면 한 단계씩 낮춘다 (직접 품질을 고르면 끔)
+      let gfxManual = localStorage.getItem('apex_gfx_manual') === '1';
+      let pcFpsAcc = -3, pcFpsFrames = 0, pcFpsLast = 0;
+      function autoTunePcQuality() {
+        if (isMobileDevice || gfxManual || gfxQuality === 'fast') return;
+        // 게임용 dt 는 0.05초로 잘리므로 실제 시간으로 잰다. 1초 넘는 공백(일시정지, 탭 전환)은 세지 않는다
+        const t = performance.now(), gap = (t - pcFpsLast) / 1000;
+        pcFpsLast = t;
+        if (gap > 1) return;
+        pcFpsAcc += gap;
+        if (pcFpsAcc < 0) return; // 시작 직후와 품질 변경 직후의 끊김은 무시
+        pcFpsFrames++;
+        if (pcFpsAcc < 3) return;
+        const fpsNow = pcFpsFrames / pcFpsAcc;
+        pcFpsAcc = 0; pcFpsFrames = 0;
+        if (fpsNow < 45) {
+          applyGraphicsQuality(gfxQuality === 'ultra' ? 'high' : 'fast', true, true);
+          showToast(`프레임 유지를 위해 그래픽 품질을 ${gfxQuality.toUpperCase()}로 낮췄습니다`);
+          pcFpsAcc = -3;
+        }
+      }
+      function setGfxManual() { gfxManual = true; try { localStorage.setItem('apex_gfx_manual', '1'); } catch (e) {} }
+      // 저사양용: 화면에서 몇 픽셀밖에 안 되는 맵 소품은 그리지 않는다.
+      // visible 은 파괴·문 로직이 쓰므로 건드리지 않고 레이어로만 숨긴다. 총알·시야 판정은 그대로다 (fps-system 의 레이가 두 레이어를 모두 검사).
+      const TINY_LAYER = 1;
+      let tinyList = [], tinyRoot = null, tinyCursor = 0, tinyActive = false;
+      const _tinyC = new THREE.Vector3();
+      function cullTinyMeshes() {
+        const root = arenaGroup;
+        const limit = isMobileDevice || gfxQuality === 'fast' ? 0.014 : (gfxQuality === 'high' ? 0.005 : 0);
+        if (root !== tinyRoot || (tinyCursor === 0 && root)) {
+          tinyRoot = root; tinyList = [];
+          if (root) root.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) tinyList.push(o); });
+        }
+        if (!limit && !tinyActive) return;
+        tinyActive = limit > 0;
+        const k = 1 / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+        const end = limit ? Math.min(tinyList.length, tinyCursor + Math.ceil(tinyList.length / 12)) : tinyList.length;
+        for (let i = limit ? tinyCursor : 0; i < end; i++) {
+          const m = tinyList[i], g = m.geometry;
+          if (!g.boundingSphere) g.computeBoundingSphere();
+          const rad = g.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis();
+          const d = _tinyC.copy(g.boundingSphere.center).applyMatrix4(m.matrixWorld).distanceTo(camera.position);
+          m.layers.set(rad * k < limit * d ? TINY_LAYER : 0);
+        }
+        tinyCursor = end >= tinyList.length ? 0 : end;
+      }
+
       function animate(now) {
         requestAnimationFrame(animate);
         if (document.hidden) { prevTime = now; return; }
@@ -7250,11 +7364,13 @@
               }
             }
           }
+          cullTinyMeshes();
           drawMinimap();
           skyDome.position.copy(camera.position);
           if (dirLight.castShadow && (shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
           postFX.render(scene, camera);
 
+          autoTunePcQuality();
           // Mobile auto-scaler: keep locked 60fps even on older phones
           if (isMobileDevice) {
             mobFpsAcc += dt;
@@ -7283,9 +7399,15 @@
         postFX.speedFactor = 0.0;
         postFX.boostFactor = 0.0;
 
+        if (gameScreen === 'char') { postFX.duskFactor = 0; postFX.exposure = 1.0; postFX.adsZoom = 0; charSelect.render(dt, postFX); return; }
         if (gameScreen === 'title') {
           const ang = tSec * 0.22;
-          if (activeArenaImpl === sector8Arena) {
+          if (activeArenaImpl === stageArena) {
+            const sp = stageArena.getPlayerSpawn(); // 시작 로비 안을 천천히 돈다
+            camera.position.set(sp.x + Math.sin(ang) * 7.5, 2.9 + Math.sin(tSec * 0.4) * 0.5, sp.z + Math.cos(ang) * 7.5);
+            camera.lookAt(sp.x - Math.sin(ang) * 4, 1.6, sp.z - Math.cos(ang) * 4);
+            updateShadowFollow(sp.x, 0, sp.z);
+          } else if (activeArenaImpl === sector8Arena) {
             // Live cinematic orbit inside Sector-8 Ascent Atrium & Cyber Server Hall!
             camera.position.set(-24 + Math.sin(ang) * 26, 8.2 + Math.sin(tSec * 0.4) * 1.1, 20 + Math.cos(ang) * 26);
             camera.lookAt(-24, 2.2, 20);
@@ -7374,6 +7496,8 @@
           syncLoginUI();
         }
         if (weaponsHD && weaponsHD.renderWeaponPreviews) weaponsHD.renderWeaponPreviews(renderer);
+        window.ApexHeroes.load().catch(e => console.warn('[heroes] 캐릭터 모델을 받지 못했습니다', e));
+        if (fpsSystem.loadEnemyModels) fpsSystem.loadEnemyModels(); // 받는 동안은 기존 모델로 시작 가능
         setGameScreen('title');
         setBoot(100, '전투 준비 완료!');
         requestAnimationFrame(animate);

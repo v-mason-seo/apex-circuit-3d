@@ -9,38 +9,15 @@
   function createSoundEngine(getAudioCtx, isSoundOn) {
     let cachedNoise = null;
     const curveCache = new Map();
-    const busMap = new WeakMap();
 
-    // Studio Master Bus: Low-Shelf +6.5dB Punch EQ -> DynamicsCompressor -> Destination (massive punch on any speakers!)
-    function getMasterBus(ctx) {
-      let bus = busMap.get(ctx);
-      if (bus) return bus;
-      try {
-        const comp = ctx.createDynamicsCompressor ? ctx.createDynamicsCompressor() : null;
-        if (comp) {
-          if (comp.threshold) comp.threshold.value = -12;
-          if (comp.knee) comp.knee.value = 10;
-          if (comp.ratio) comp.ratio.value = 7;
-          if (comp.attack) comp.attack.value = 0.0015;
-          if (comp.release) comp.release.value = 0.08;
-          comp.connect(ctx.destination);
-          if (ctx.createBiquadFilter) {
-            const bassBoost = ctx.createBiquadFilter();
-            bassBoost.type = 'lowshelf';
-            if (bassBoost.frequency) bassBoost.frequency.value = 145;
-            if (bassBoost.gain) bassBoost.gain.value = 6.5;
-            bassBoost.connect(comp);
-            bus = bassBoost;
-          } else {
-            bus = comp;
-          }
-        } else {
-          bus = ctx.destination;
-        }
-      } catch (e) { bus = ctx.destination; }
-      busMap.set(ctx, bus);
-      return bus;
+    // 모든 소리가 지나는 믹서(잔향·압축·리미터). 녹음 재생기가 없으면 스피커로 바로 보낸다
+    const mixers = new WeakMap();
+    function getMixer(ctx) {
+      if (!window.ApexSamples) return null;
+      if (!mixers.has(ctx)) { let m = null; try { m = window.ApexSamples.createMixer(ctx); } catch (e) {} mixers.set(ctx, m); }
+      return mixers.get(ctx);
     }
+    function getMasterBus(ctx) { const m = getMixer(ctx); return m ? m.master : ctx.destination; }
 
     function ctxReady() {
       if (isSoundOn && !isSoundOn()) return null;
@@ -79,7 +56,7 @@
         const nBuf = noiseBuf(ctx);
         if (suppressed && type !== 'launcher') {
           // Authentic Tactical Suppressor Sound: High-pressure gas puff + crisp mechanical bolt cycle + tight sub thump!
-          const master = ctx.createGain(); master.gain.setValueAtTime(0.36 * gainScale, t); master.connect(ctx.destination);
+          const master = ctx.createGain(); master.gain.setValueAtTime(0.36 * gainScale, t); master.connect(getMasterBus(ctx));
           const puff = ctx.createBufferSource(); puff.buffer = nBuf;
           const pf = ctx.createBiquadFilter(); pf.type = 'bandpass';
           pf.frequency.setValueAtTime(type === 'barrett' ? 1900 : 2800, t);
@@ -179,7 +156,7 @@
         const o = ctx.createOscillator(); o.type = 'square';
         o.frequency.setValueAtTime(2200, t); o.frequency.exponentialRampToValueAtTime(680, t + 0.025);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.035);
+        o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.035);
       } catch (e) {}
     }
 
@@ -193,13 +170,13 @@
           const o = ctx.createOscillator(); o.type = 'triangle';
           o.frequency.setValueAtTime(f0, t + delay); o.frequency.exponentialRampToValueAtTime(f1, t + delay + dur);
           const g = ctx.createGain(); g.gain.setValueAtTime(vol, t + delay); g.gain.exponentialRampToValueAtTime(0.001, t + delay + dur);
-          o.connect(g); g.connect(ctx.destination); o.start(t + delay); o.stop(t + delay + dur + 0.01);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t + delay); o.stop(t + delay + dur + 0.01);
         };
         const scrape = (delay, hz, dur, vol) => {
           const s = ctx.createBufferSource(); s.buffer = nBuf;
           const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(hz, t + delay); f.Q.value = 3.0;
           const g = ctx.createGain(); g.gain.setValueAtTime(vol, t + delay); g.gain.exponentialRampToValueAtTime(0.001, t + delay + dur);
-          s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t + delay, 0.2, dur + 0.02);
+          s.connect(f); f.connect(g); g.connect(getMasterBus(ctx)); s.start(t + delay, 0.2, dur + 0.02);
         };
 
         if (stage === 1) { // Mag Release & Pull Out
@@ -227,7 +204,7 @@
         const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx);
         const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(entering ? 1900 : 1200, t); f.Q.value = 2.0;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
-        s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t, 0.1, 0.08);
+        s.connect(f); f.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0.1, 0.08);
       } catch (e) {}
     }
 
@@ -238,7 +215,7 @@
         const o = ctx.createOscillator(); o.type = 'triangle';
         o.frequency.setValueAtTime(620, t); o.frequency.exponentialRampToValueAtTime(240, t + 0.08);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.10);
+        o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.10);
       } catch (e) {}
     }
 
@@ -252,7 +229,7 @@
           o.frequency.setValueAtTime(340 + Math.random() * 80, t);
           o.frequency.exponentialRampToValueAtTime(140, t + 0.045);
           const g = ctx.createGain(); g.gain.setValueAtTime(0.11, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
-          o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.055);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.055);
         } else {
           [0, 0.065].forEach((dly, i) => {
             const o = ctx.createOscillator(); o.type = 'sine';
@@ -260,7 +237,7 @@
             o.frequency.setValueAtTime(f, t + dly);
             const g = ctx.createGain(); g.gain.setValueAtTime(i === 0 ? 0.085 : 0.038, t + dly);
             g.gain.exponentialRampToValueAtTime(0.0005, t + dly + 0.06);
-            o.connect(g); g.connect(ctx.destination); o.start(t + dly); o.stop(t + dly + 0.065);
+            o.connect(g); g.connect(getMasterBus(ctx)); o.start(t + dly); o.stop(t + dly + 0.065);
           });
         }
       } catch (e) {}
@@ -278,7 +255,7 @@
         const g = ctx.createGain();
         g.gain.setValueAtTime(isLand ? 0.24 : (isWet ? 0.13 : 0.10), t);
         g.gain.exponentialRampToValueAtTime(0.001, t + (isWet ? 0.14 : (isLand ? 0.13 : 0.075)));
-        s.connect(f); f.connect(g); g.connect(ctx.destination);
+        s.connect(f); f.connect(g); g.connect(getMasterBus(ctx));
         s.start(t, Math.random() * 0.5, 0.18);
       } catch (e) {}
     }
@@ -293,12 +270,12 @@
         f.frequency.exponentialRampToValueAtTime(isJumpPad ? 2400 : 280, t + 0.22);
         const g = ctx.createGain(); g.gain.setValueAtTime(isJumpPad ? 0.30 : 0.22, t);
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-        s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t, 0, 0.26);
+        s.connect(f); f.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0, 0.26);
         if (isJumpPad) {
           const o = ctx.createOscillator(); o.type = 'triangle';
           o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(920, t + 0.26);
           const og = ctx.createGain(); og.gain.setValueAtTime(0.22, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-          o.connect(og); og.connect(ctx.destination); o.start(t); o.stop(t + 0.30);
+          o.connect(og); og.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.30);
         }
       } catch (e) {}
     }
@@ -312,7 +289,7 @@
         o.frequency.setValueAtTime(entering ? 210 : 44, t);
         o.frequency.exponentialRampToValueAtTime(entering ? 36 : 240, t + 0.34);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.30, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.38);
+        o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.38);
       } catch (e) {}
     }
 
@@ -326,20 +303,20 @@
           o.frequency.setValueAtTime(2200 + Math.random() * 900, t);
           o.frequency.exponentialRampToValueAtTime(840, t + 0.14);
           const g = ctx.createGain(); g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-          o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.17);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.17);
         } else if (surfaceMat === 'water') {
           const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx);
           const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(1950, t);
           f.frequency.exponentialRampToValueAtTime(620, t + 0.24);
           const g = ctx.createGain(); g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-          s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t, 0.2, 0.28);
+          s.connect(f); f.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0.2, 0.28);
         } else if (surfaceMat === 'glass') {
           playGlassShatter();
         } else {
           const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx);
           const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = surfaceMat === 'wood' ? 680 : 1450;
           const g = ctx.createGain(); g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
-          s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t, 0.3, 0.10);
+          s.connect(f); f.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0.3, 0.10);
         }
       } catch (e) {}
     }
@@ -434,14 +411,14 @@
         const sub = ctx.createOscillator(); sub.type = 'sine';
         sub.frequency.setValueAtTime(big ? 92 : 115, t); sub.frequency.exponentialRampToValueAtTime(22, t + dur * 0.7);
         const sg = ctx.createGain(); sg.gain.setValueAtTime(big ? 0.65 : 0.42, t); sg.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.75);
-        sub.connect(sg); sg.connect(ctx.destination); sub.start(t); sub.stop(t + dur * 0.8);
+        sub.connect(sg); sg.connect(getMasterBus(ctx)); sub.start(t); sub.stop(t + dur * 0.8);
 
         const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx);
         const f = ctx.createBiquadFilter(); f.type = 'lowpass';
         f.frequency.setValueAtTime(big ? 1600 : 1200, t); f.frequency.exponentialRampToValueAtTime(110, t + dur);
         const ws = ctx.createWaveShaper(); ws.curve = distCurve(55);
         const g = ctx.createGain(); g.gain.setValueAtTime(big ? 0.58 : 0.36, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        s.connect(f); f.connect(ws); ws.connect(g); g.connect(ctx.destination); s.start(t, 0, dur + 0.05);
+        s.connect(f); f.connect(ws); ws.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0, dur + 0.05);
       } catch (e) {}
     }
 
@@ -453,11 +430,11 @@
         const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx);
         const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3200;
         const sg = ctx.createGain(); sg.gain.setValueAtTime(0.14, t); sg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-        s.connect(f); f.connect(sg); sg.connect(ctx.destination); s.start(t, 0, 0.28);
+        s.connect(f); f.connect(sg); sg.connect(getMasterBus(ctx)); s.start(t, 0, 0.28);
         [523.2, 659.2, 783.9].forEach((hz, i) => {
           const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(hz, t + 0.08 + i * 0.07);
           const g = ctx.createGain(); g.gain.setValueAtTime(0.14, t + 0.08 + i * 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36 + i * 0.07);
-          o.connect(g); g.connect(ctx.destination); o.start(t + 0.08 + i * 0.07); o.stop(t + 0.40 + i * 0.07);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t + 0.08 + i * 0.07); o.stop(t + 0.40 + i * 0.07);
         });
       } catch (e) {}
     }
@@ -469,7 +446,7 @@
         [587.3, 880].forEach((hz, i) => {
           const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(hz, t + i * 0.055);
           const g = ctx.createGain(); g.gain.setValueAtTime(0.18, t + i * 0.055); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.055 + 0.16);
-          o.connect(g); g.connect(ctx.destination); o.start(t + i * 0.055); o.stop(t + i * 0.055 + 0.18);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t + i * 0.055); o.stop(t + i * 0.055 + 0.18);
         });
       } catch (e) {}
     }
@@ -483,7 +460,7 @@
         const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 380;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.01, t); g.gain.linearRampToValueAtTime(0.24, t + 0.12);
         g.gain.exponentialRampToValueAtTime(0.001, t + 1.05);
-        o.connect(f); f.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 1.1);
+        o.connect(f); f.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 1.1);
       } catch (e) {}
     }
 
@@ -494,7 +471,7 @@
         const o = ctx.createOscillator(); o.type = 'sawtooth';
         o.frequency.setValueAtTime(340, t); o.frequency.exponentialRampToValueAtTime(85, t + 0.12);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.15);
+        o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.15);
       } catch (e) {}
     }
 
@@ -507,7 +484,7 @@
           o.frequency.setValueAtTime(68, t + dly); o.frequency.exponentialRampToValueAtTime(32, t + dly + 0.11);
           const g = ctx.createGain(); g.gain.setValueAtTime(i === 0 ? 0.24 : 0.16, t + dly);
           g.gain.exponentialRampToValueAtTime(0.001, t + dly + 0.13);
-          o.connect(g); g.connect(ctx.destination); o.start(t + dly); o.stop(t + dly + 0.14);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t + dly); o.stop(t + dly + 0.14);
         });
       } catch (e) {}
     }
@@ -523,7 +500,7 @@
         const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3400;
         const bg = ctx.createGain();
         bg.gain.setValueAtTime(0.36, t); bg.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-        brst.connect(hp); hp.connect(bg); bg.connect(ctx.destination);
+        brst.connect(hp); hp.connect(bg); bg.connect(getMasterBus(ctx));
         brst.start(t, Math.random() * 0.3, 0.16);
         // Layer 2: 9 Cascading Crystalline Shard Tingles!
         for (let i = 0; i < 9; i++) {
@@ -535,7 +512,7 @@
           const g = ctx.createGain();
           g.gain.setValueAtTime(0.065 * (1 - i * 0.07), t + dly);
           g.gain.exponentialRampToValueAtTime(0.0005, t + dly + 0.11);
-          o.connect(g); g.connect(ctx.destination);
+          o.connect(g); g.connect(getMasterBus(ctx));
           o.start(t + dly); o.stop(t + dly + 0.12);
         }
       } catch (e) {}
@@ -591,7 +568,7 @@
         const o = ctx.createOscillator(); o.type = 'triangle';
         o.frequency.setValueAtTime(1450 + Math.random() * 350, t); o.frequency.exponentialRampToValueAtTime(520, t + 0.055);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.065);
+        o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.065);
       } catch (e) {}
     }
 
@@ -602,13 +579,13 @@
         const s = ctx.createBufferSource(); s.buffer = noiseBuf(ctx);
         const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.55, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-        s.connect(hp); hp.connect(g); g.connect(ctx.destination); s.start(t, 0, 0.30);
+        s.connect(hp); hp.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0, 0.30);
         const ring = ctx.createOscillator(); ring.type = 'sine';
         ring.frequency.setValueAtTime(nearPlayer ? 5600 : 3800, t);
         const rg = ctx.createGain();
         rg.gain.setValueAtTime(nearPlayer ? 0.14 : 0.06, t);
         rg.gain.exponentialRampToValueAtTime(0.0005, t + (nearPlayer ? 1.4 : 0.45));
-        ring.connect(rg); rg.connect(ctx.destination); ring.start(t); ring.stop(t + (nearPlayer ? 1.45 : 0.5));
+        ring.connect(rg); rg.connect(getMasterBus(ctx)); ring.start(t); ring.stop(t + (nearPlayer ? 1.45 : 0.5));
       } catch (e) {}
     }
 
@@ -620,7 +597,7 @@
         const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
         bp.frequency.setValueAtTime(2600, t); bp.frequency.exponentialRampToValueAtTime(820, t + 1.1);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.24, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
-        s.connect(bp); bp.connect(g); g.connect(ctx.destination); s.start(t, 0, 1.2);
+        s.connect(bp); bp.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0, 1.2);
       } catch (e) {}
     }
 
@@ -633,7 +610,7 @@
           o.frequency.setValueAtTime(i === 0 ? 640 : 1280, t + dly);
           o.frequency.exponentialRampToValueAtTime(i === 0 ? 1520 : 2100, t + dly + 0.32);
           const g = ctx.createGain(); g.gain.setValueAtTime(0.18, t + dly); g.gain.exponentialRampToValueAtTime(0.001, t + dly + 0.42);
-          o.connect(g); g.connect(ctx.destination); o.start(t + dly); o.stop(t + dly + 0.45);
+          o.connect(g); g.connect(getMasterBus(ctx)); o.start(t + dly); o.stop(t + dly + 0.45);
         });
       } catch (e) {}
     }
@@ -644,7 +621,7 @@
         const t = ctx.currentTime;
         const o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(2400, t);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.11, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-        o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.09);
+        o.connect(g); g.connect(getMasterBus(ctx)); o.start(t); o.stop(t + 0.09);
       } catch (e) {}
     }
 
@@ -656,7 +633,7 @@
         const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
         bp.frequency.setValueAtTime(2800, t); bp.frequency.exponentialRampToValueAtTime(650, t + 0.14);
         const g = ctx.createGain(); g.gain.setValueAtTime(0.32, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
-        s.connect(bp); bp.connect(g); g.connect(ctx.destination); s.start(t, 0.1, 0.17);
+        s.connect(bp); bp.connect(g); g.connect(getMasterBus(ctx)); s.start(t, 0.1, 0.17);
       } catch (e) {}
     }
 
@@ -858,11 +835,127 @@
       } catch (e) {}
     }
 
+    /* =====================================================================
+       녹음 층 — 위의 합성음을 실제 녹음으로 바꾼다. 녹음이 없으면 합성음을 그대로 쓴다.
+       at: { pan: -1~1, dist: m } 소리가 난 곳 (내 총·타격음은 생략)
+       ===================================================================== */
+    const mixNow = () => { const ctx = ctxReady(); return ctx ? getMixer(ctx) : null; };
+    const has = n => !!(window.ApexSamples && window.ApexSamples.has(n));
+
+    const GUNS = {
+      pistol:   { gain: 0.88, rev: 0.20, thump: [150, 48, 0.12, 0.42] },
+      ar:       { gain: 0.82, rev: 0.12, thump: [135, 46, 0.09, 0.40] },
+      shotgun:  { gain: 1.10, rev: 0.30, thump: [118, 34, 0.24, 0.72] },
+      barrett:  { gain: 1.20, rev: 0.42, thump: [100, 27, 0.36, 0.85] },
+      launcher: { gain: 0.66, rev: 0.30, thump: [92, 28, 0.34, 0.70] }
+    };
+    function gunshot(type, gainScale = 1, suppressed = false, at = null) {
+      const G = GUNS[type] || GUNS.ar, name = GUNS[type] ? type : 'ar', m = has(name) && mixNow();
+      if (!m) return playGunshot(type, gainScale, suppressed);
+      if (at) { // 적의 총소리: 방향이 들리고, 내 총과 타격음을 덮지 않게 작고 먹먹하게
+        m.play(name, { gain: G.gain * 0.5, pan: at.pan, dist: at.dist, rev: G.rev * 1.5, lp: 7500, rate: 0.95, spread: 0.06 });
+        return;
+      }
+      if (suppressed && type !== 'launcher') {
+        m.play(name, { gain: G.gain * 0.42 * gainScale, lp: 2100, rev: 0.05, dur: 0.20, rate: 1.12 });
+        m.play('rack', { gain: 0.16 * gainScale, rate: 1.5, dur: 0.10, delay: 0.012, hp: 900 });
+        m.thump(170, 52, 0.08, 0.30 * gainScale); return;
+      }
+      m.play(name, { gain: G.gain * gainScale, rev: G.rev, spread: 0.035, pri: true });
+      if (gainScale > 0.6) { const T = G.thump; m.thump(T[0], T[1], T[2], T[3] * gainScale); }
+      if (type === 'launcher') m.play('whoosh', { gain: 0.5, rate: 0.7, delay: 0.03, rev: 0.2 });
+    }
+
+    function reloadStage(stage, style = 'rifle_mag') {
+      const shell = style === 'shotgun_pump', heavy = shell || style === 'sniper_bolt' || style === 'rpg_warhead';
+      const name = shell ? (stage === 3 ? 'pump' : 'shell') : (stage === 1 ? 'magout' : (stage === 2 ? 'magin' : 'rack'));
+      const m = has(name) && mixNow(); if (!m) return playReloadStage(stage, style);
+      m.play(name, { gain: stage === 3 ? 0.55 : 0.48, rate: heavy && !shell ? 0.84 : 1, rev: 0.07, spread: 0.03 });
+    }
+    function dryFire() { const m = has('click') && mixNow(); if (!m) return playDryFire(); m.play('click', { gain: 0.42, rate: 1.25, rev: 0.04 }); }
+    function equipSfx() { const m = has('rack') && mixNow(); if (!m) return playEquipSfx(); m.play('magout', { gain: 0.30, rate: 1.1, rev: 0.05 }); m.play('click', { gain: 0.24, delay: 0.09, rev: 0.05 }); }
+
+    let bodyAt = -1;
+    function hit(kind, at = null) {
+      const m = has('flesh') && mixNow(); if (!m) return playHit(kind);
+      const t = m.master.context.currentTime, pan = at ? at.pan * 0.5 : 0; // 타격 확인음은 거리와 상관없이 또렷하게
+      if (kind === 'hurt') {
+        m.play('flesh', { gain: 0.55, rate: 0.8, lp: 2600, dur: 0.25, pan }); m.thump(120, 40, 0.16, 0.5); return;
+      }
+      if (kind === 'steel') { m.play('metal', { gain: 0.5, rev: 0.16, pan, rate: 1.1 }); return; }
+      if (kind === 'headshot') {
+        m.play('crack', { gain: 0.72, rev: 0.10, pan, pri: true }); m.play('flesh', { gain: 0.45, rate: 1.15, pan });
+        m.play('metal', { gain: 0.24, rate: 1.9, hp: 1400, dur: 0.14, pan }); m.thump(190, 60, 0.09, 0.40); return;
+      }
+      if (kind === 'kill') { killStreak(1, false); return; }
+      if (t - bodyAt < 0.035) return; bodyAt = t; // 산탄은 한 번만
+      m.play('flesh', { gain: 0.55, spread: 0.10, pan, dur: 0.22 }); m.thump(150, 62, 0.06, 0.24);
+    }
+
+    // 처치: 음계 대신 살점·뼈가 터지는 소리와 묵직한 저음. 연속 처치는 음이 올라가는 대신 점점 무거워진다
+    function killStreak(streak = 1, isHead = false, at = null) {
+      const m = has('gore') && mixNow(); if (!m) return playKillStreak(streak, isHead);
+      const s = Math.max(1, Math.min(5, streak)), pan = at ? at.pan * 0.6 : 0, w = 1 + (s - 1) * 0.07;
+      m.play('gore', { gain: 0.46 * w, rate: 1.04 - s * 0.03, dur: 0.36, fade: 0.26, rev: 0.10, pan, spread: 0.08, pri: true });
+      m.play('crack', { gain: isHead ? 0.85 : 0.38, rate: isHead ? 1 : 0.85, rev: 0.12, pan, pri: isHead });
+      m.play('flesh', { gain: 0.45, rate: 0.75, delay: 0.02, pan });
+      if (isHead) m.play('metal', { gain: 0.30, rate: 1.7, hp: 1200, dur: 0.22, rev: 0.2, pan });
+      m.thump(isHead ? 150 : 125, 34, 0.20 + s * 0.02, Math.min(0.9, 0.58 * w));
+    }
+    function helmetPop(at = null) { const m = has('metal') && mixNow(); if (!m) return playHelmetPop(); m.play('metal', { gain: 0.30, rate: 1.35, delay: 0.05, rev: 0.25, pan: at ? at.pan : 0 }); }
+
+    // 적의 목소리: 덩치가 클수록 낮고 굵게
+    const VOICE = {
+      imp: ['die', 1.12], psycho: ['dieman', 1.08], sniper: ['dieman', 0.95], marauder: ['dieman', 0.82], bomber: ['dieman', 1.18], baron: ['diebig', 0.88], pinky: ['diebig', 1.12],
+      mancubus: ['diebig', 0.72], gazer: ['diebig', 0.95], skull: ['die', 1.4], brute: ['diebig', 0.8], BOSS: ['roar', 0.6]
+    };
+    let voiceAt = -1;
+    function enemyDie(kind, at = null) {
+      const V = VOICE[kind] || ['dieman', 1], m = has(V[0]) && mixNow(); if (!m) return;
+      const t = m.master.context.currentTime; if (kind !== 'BOSS' && t - voiceAt < 0.07) return; voiceAt = t;
+      const o = { pan: at ? at.pan : 0, dist: at ? at.dist * 0.6 : 0, rev: 0.24 };
+      m.play(V[0], Object.assign({ gain: kind === 'BOSS' ? 1.1 : 0.62, rate: V[1], delay: 0.03, spread: 0.07 }, o));
+      if (kind === 'BOSS') { m.play('boom', { gain: 0.8, rate: 0.8, delay: 0.25, rev: 0.4 }); m.thump(80, 22, 0.9, 0.8, 0.2); }
+    }
+
+    function explosion(big = true, at = null) {
+      const m = has('boom') && mixNow(); if (!m) return playExplosion(big);
+      const d = at ? at.dist : 0, pan = at ? at.pan * 0.7 : 0;
+      m.play('boom', { gain: big ? 0.85 : 0.62, rate: big ? 0.9 : 1.15, dist: d * 0.5, pan, rev: 0.38, pri: true });
+      m.play('debris', { gain: 0.32, delay: 0.16, dist: d, pan, rev: 0.25 });
+      m.thump(big ? 95 : 115, 24, big ? 0.6 : 0.35, (big ? 0.9 : 0.55) / (1 + d * 0.04));
+    }
+    function impact(mat, at = null) {
+      const name = mat === 'metal' ? 'metal' : (mat === 'wood' ? 'wood' : (mat === 'glass' ? 'glass' : (mat === 'water' ? '' : 'stone')));
+      const m = name && has(name) && mixNow(); if (!m) return playImpact(mat);
+      m.play(name, { gain: name === 'glass' ? 0.5 : 0.34, spread: 0.12, rate: name === 'metal' ? 1.25 : 1.1, rev: 0.14, pan: at ? at.pan : 0, dist: at ? at.dist : 0 });
+    }
+    function glassShatter() { const m = has('glass') && mixNow(); if (!m) return playGlassShatter(); m.play('glass', { gain: 0.62, rev: 0.16 }); m.play('glass', { gain: 0.36, delay: 0.06, rate: 1.3, rev: 0.2 }); }
+    function knifeSlash() { const m = has('whoosh') && mixNow(); if (!m) return playKnifeSlash(); m.play('whoosh', { gain: 0.55, rate: 1.25, spread: 0.08, rev: 0.06 }); }
+
+    // 게임 진행·기술 소리 중 녹음이 어울리는 것. 여기 없으면 false를 돌려줘 합성음을 쓴다
+    const FX = {
+      boom:    m => o => { m.play('boom', { ...o, gain: 0.55, rate: 1.25, rev: 0.25 }); m.thump(120, 34, 0.22, 0.4); },
+      shatter: m => o => { m.play('glass', { ...o, gain: 0.55, rev: 0.2 }); m.play('crack', { ...o, gain: 0.35 }); },
+      growl:   m => o => m.play('growl', { ...o, gain: 0.55, rev: 0.2 }),
+      charge:  m => o => m.play('growl', { ...o, gain: 0.75, rate: 0.8, rev: 0.22 }),
+      roar:    m => o => { m.play('roar', { ...o, gain: 1.0, rate: 0.62, rev: 0.45, pri: true }); m.play('roar', { ...o, gain: 0.6, rate: 0.48, delay: 0.05, rev: 0.45 }); m.thump(70, 26, 0.9, 0.55); },
+      slash:   m => o => m.play('whoosh', { ...o, gain: 0.6, rev: 0.1 }),
+      lock:    m => o => { m.play('slam', { ...o, gain: 0.8, rate: 0.75, rev: 0.4 }); m.thump(95, 32, 0.3, 0.5); },
+      unlock:  m => o => { m.play('rack', { ...o, gain: 0.5, rate: 0.75, rev: 0.3 }); m.play('slam', { ...o, gain: 0.4, delay: 0.16, rev: 0.35 }); },
+      chest:   m => o => { m.play('slam', { ...o, gain: 0.45, rate: 1.3, rev: 0.2 }); m.play('rack', { ...o, gain: 0.45, delay: 0.1, rev: 0.2 }); }
+    };
+    function fx(name, at = null) {
+      const f = FX[name], m = f && has('boom') && mixNow(); if (!m) return false;
+      f(m)({ pan: at ? at.pan : 0, dist: at ? at.dist * 0.6 : 0 }); return true;
+    }
+    function output() { const ctx = ctxReady(); return ctx ? getMasterBus(ctx) : null; }
+
     return {
-      playGunshot, playDryFire, playReloadStage, playAimSfx, playEquipSfx, playShellClink,
-      playFootstep, playDash, playBulletTime, playImpact, playGlassShatter, playHit, playHelmetPop, playKillStreak,
-      playExplosion, playHeal, playPurchase, playZoneHorn, playZoneZap, playHeartbeat,
-      playGrenadeBounce, playFlashbang, playSmokeHiss, playReconPulse, playC4Beep, playKnifeSlash, playObjectiveClear,
+      playGunshot: gunshot, playDryFire: dryFire, playReloadStage: reloadStage, playAimSfx, playEquipSfx: equipSfx, playShellClink,
+      playFootstep, playDash, playBulletTime, playImpact: impact, playGlassShatter: glassShatter, playHit: hit, playHelmetPop: helmetPop, playKillStreak: killStreak,
+      playExplosion: explosion, playEnemyDie: enemyDie, playFx: fx, output, playHeal, playPurchase, playZoneHorn, playZoneZap, playHeartbeat,
+      playGrenadeBounce, playFlashbang, playSmokeHiss, playReconPulse, playC4Beep, playKnifeSlash: knifeSlash, playObjectiveClear,
       playDeathFlatline, playVictoryFanfare, playArmoryToggle, playPauseClick, playDeployCue,
       playBlastDoorOpen, playBossArrival, playMissionReset, playRoundBanner
     };

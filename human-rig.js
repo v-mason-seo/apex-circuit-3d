@@ -174,7 +174,7 @@
         visorAmber: new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 2.6, roughness: 0.12, metalness: 0.4 }),
         chemGreen:  new THREE.MeshBasicMaterial({ color: 0x4ade80 }),
         chemRed:    new THREE.MeshBasicMaterial({ color: 0xff2a3c }),
-        laserRed:   new THREE.MeshBasicMaterial({ color: 0xff1e2d, transparent: true, opacity: 0.88 }),
+        laserRed:   new THREE.MeshBasicMaterial({ color: 0xff1e2d, transparent: true, opacity: 0.88, depthWrite: false }),
 
         pUniform:   new THREE.MeshStandardMaterial({ map: pUni.map,  bumpMap: pUni.bumpMap,  bumpScale: 0.025, roughness: 0.82, metalness: 0.08 }),
         rUniform:   new THREE.MeshStandardMaterial({ map: rUni.map,  bumpMap: rUni.bumpMap,  bumpScale: 0.025, roughness: 0.82, metalness: 0.08 }),
@@ -293,7 +293,7 @@
 
     const flashMesh = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.18, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffb833, blending: THREE.AdditiveBlending })
+      new THREE.MeshBasicMaterial({ color: 0xffb833, blending: THREE.AdditiveBlending, depthWrite: false })
     );
     flashMesh.scale.set(0.9, 0.9, 1.8);
     flashMesh.position.set(0, 0.02, flashPosZ);

@@ -1,0 +1,567 @@
+{
+  "roles": {
+    "assault": {
+      "model": "monster_pig",
+      "variants": [
+        {
+          "model": "demon:imp",
+          "kind": "imp"
+        },
+        {
+          "model": "bandit_worker",
+          "kind": "marauder",
+          "mask": "mask"
+        },
+        {
+          "model": "demon:gazer",
+          "kind": "gazer"
+        },
+        {
+          "model": "bandit_swat",
+          "kind": "marauder",
+          "mask": "skullmask",
+          "tint": "#ffb890"
+        },
+        {
+          "model": "demon:imp",
+          "kind": "imp",
+          "tint": "#ffd0b0"
+        },
+        {
+          "model": "bandit_farmer",
+          "kind": "marauder",
+          "mask": "mask"
+        }
+      ]
+    },
+    "rusher": {
+      "model": "monster_goblin",
+      "variants": [
+        {
+          "model": "bandit_punk",
+          "kind": "psycho",
+          "mask": "mask",
+          "melee": "axe"
+        },
+        {
+          "model": "demon:pinky",
+          "kind": "pinky"
+        },
+        {
+          "model": "demon:skull",
+          "kind": "skull",
+          "scale": 1.35
+        },
+        {
+          "model": "monster_fatso",
+          "kind": "bomber",
+          "mask": "mask",
+          "melee": "barrel"
+        },
+        {
+          "model": "monster_mutant",
+          "kind": "psycho",
+          "mask": "skullmask",
+          "melee": "axe"
+        },
+        {
+          "model": "demon:skull",
+          "kind": "skull",
+          "scale": 1.35
+        }
+      ]
+    },
+    "sniper": {
+      "model": "monster_lanky",
+      "variants": [
+        {
+          "model": "monster_lanky",
+          "kind": "sniper",
+          "mask": "skullmask"
+        },
+        {
+          "model": "bandit_hood",
+          "kind": "sniper",
+          "mask": "mask"
+        },
+        {
+          "model": "demon:gazer",
+          "kind": "gazer",
+          "tint": "#c8a0ff"
+        },
+        {
+          "model": "bandit_scout",
+          "kind": "sniper",
+          "mask": "mask"
+        },
+        {
+          "model": "monster_goblin",
+          "kind": "sniper",
+          "tint": "#e8e0a0"
+        },
+        {
+          "model": "bandit_hood",
+          "kind": "sniper",
+          "mask": "skullmask",
+          "tint": "#ffc8b0"
+        }
+      ]
+    },
+    "heavy": {
+      "model": "monster_ogre",
+      "variants": [
+        {
+          "model": "demon:baron",
+          "kind": "baron"
+        },
+        {
+          "model": "demon:mancubus",
+          "kind": "mancubus"
+        },
+        {
+          "model": "monster_ogre",
+          "kind": "brute"
+        },
+        {
+          "model": "demon:baron",
+          "kind": "baron",
+          "tint": "#ffc8a0",
+          "scale": 0.94
+        },
+        {
+          "model": "monster_king",
+          "kind": "brute"
+        },
+        {
+          "model": "demon:mancubus",
+          "kind": "mancubus",
+          "tint": "#d0ffc0"
+        }
+      ]
+    }
+  },
+  "quality": {
+    "ultra": {
+      "maxEnemies": 24,
+      "lods": [
+        0,
+        1,
+        2
+      ],
+      "distances": [
+        12,
+        35
+      ],
+      "animEvery": [
+        1,
+        1,
+        3
+      ],
+      "shadowDistance": 18
+    },
+    "high": {
+      "maxEnemies": 24,
+      "lods": [
+        1,
+        2
+      ],
+      "distances": [
+        16
+      ],
+      "animEvery": [
+        1,
+        2
+      ],
+      "shadowDistance": 12
+    },
+    "fast": {
+      "maxEnemies": 16,
+      "lods": [
+        1,
+        2
+      ],
+      "distances": [
+        8
+      ],
+      "animEvery": [
+        1,
+        3
+      ],
+      "shadowDistance": 0
+    },
+    "mobile": {
+      "maxEnemies": 14,
+      "lods": [
+        1,
+        2
+      ],
+      "distances": [
+        8
+      ],
+      "animEvery": [
+        1,
+        3
+      ],
+      "shadowDistance": 0
+    }
+  },
+  "models": {
+    "sample": {
+      "height": 1.82,
+      "yaw": 0,
+      "animations": [],
+      "lods": [
+        "models/enemies/sample/high.glb",
+        "models/enemies/sample/mid.glb",
+        "models/enemies/sample/low.glb"
+      ],
+      "credit": "Vanguard (Mixamo/Adobe) · three.js 예제 · 테스트 전용"
+    },
+    "bandit_swat": {
+      "height": 1.82,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_swat/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_punk": {
+      "height": 1.9,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_punk/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_rebel": {
+      "height": 1.9,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_rebel/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_worker": {
+      "height": 1.82,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_worker/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_scout": {
+      "height": 1.82,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_scout/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_hood": {
+      "height": 1.82,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_hood/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_farmer": {
+      "height": 1.9,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_farmer/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "bandit_diver": {
+      "height": 1.82,
+      "yaw": 0,
+      "armIK": true,
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/bandit_diver/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com"
+    },
+    "monster_ogre": {
+      "height": 2.2,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 2.0,
+        "limb": 1.6,
+        "head": 1.35
+      },
+      "weapon": {
+        "position": [
+          0,
+          0.02,
+          0.2
+        ],
+        "scale": 1.25
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_ogre/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    },
+    "monster_pig": {
+      "height": 2.0,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 2.2,
+        "limb": 1.65,
+        "head": 1.4
+      },
+      "weapon": {
+        "position": [
+          0,
+          0.02,
+          0.26
+        ],
+        "scale": 1.1
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_pig/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    },
+    "monster_king": {
+      "height": 2.15,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 2.0,
+        "limb": 1.55,
+        "head": 1.35
+      },
+      "weapon": {
+        "position": [
+          0,
+          0.02,
+          0.2
+        ],
+        "scale": 1.2
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_king/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    },
+    "monster_fatso": {
+      "height": 1.85,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 1.75,
+        "limb": 1.4,
+        "head": 1.1
+      },
+      "weapon": {
+        "position": [
+          0,
+          0.02,
+          0.15
+        ],
+        "scale": 1
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_fatso/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    },
+    "monster_mutant": {
+      "height": 2.05,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 1.45,
+        "limb": 1.4,
+        "head": 1.1
+      },
+      "weapon": {
+        "position": [
+          0,
+          0,
+          0.12
+        ],
+        "scale": 1.1
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_mutant/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    },
+    "monster_goblin": {
+      "height": 1.35,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 0.85,
+        "limb": 0.8,
+        "head": 1.35
+      },
+      "weapon": {
+        "position": [
+          0.02,
+          0.05,
+          -0.02
+        ],
+        "scale": 0.8
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_goblin/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    },
+    "monster_lanky": {
+      "height": 2.3,
+      "yaw": 0,
+      "armIK": true,
+      "hitbox": {
+        "body": 0.95,
+        "limb": 0.8,
+        "head": 1.2
+      },
+      "weapon": {
+        "position": [
+          0,
+          -0.03,
+          0.1
+        ],
+        "scale": 1
+      },
+      "bones": {
+        "hips": "Body"
+      },
+      "clips": {
+        "idle": "Idle_Gun",
+        "hit": "HitRecieve"
+      },
+      "animations": [],
+      "lods": [
+        "models/enemies/monster_lanky/high.glb"
+      ],
+      "credit": "Quaternius · Ultimate Modular Men/Women · CC0 1.0 · https://quaternius.com (체형 변형: tools/ink-enemy.py)"
+    }
+  }
+}

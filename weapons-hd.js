@@ -209,6 +209,7 @@
       lensBlue:  new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, metalness: 0.05, roughness: 0.04, transparent: true, opacity: 0.10, depthWrite: false, emissive: 0x000000, emissiveIntensity: 0.0 }),
       opticGlass:new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.0, roughness: 0.03, transparent: true, opacity: 0.045, depthWrite: false, emissive: 0x000000, emissiveIntensity: 0.0 }),
       glove:     new THREE.MeshStandardMaterial({ map: gripSuite.map, bumpMap: gripSuite.bumpMap, bumpScale: 0.004, color: 0x2a2f38, metalness: 0.06, roughness: 0.82 }),
+      sleeve:    new THREE.MeshStandardMaterial({ map: oliveSuite.map, bumpMap: oliveSuite.bumpMap, bumpScale: 0.004, metalness: 0.22, roughness: 0.54 }),
       gloveTrim: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.28, roughness: 0.52 }),
       tritium:   new THREE.MeshBasicMaterial({ color: 0x4ade80 }),
       redDot:    new THREE.MeshBasicMaterial({ color: 0xff2b2b }),
@@ -409,7 +410,7 @@
       h.position.set(x, y, z);
       h.rotation.set(rotX, side * 0.16, 0);
       // Tapered tactical jacket forearm sleeve
-      addCyl(h, 0.032, 0.044, 0.24, 12, MAT.olive, side * 0.015, -0.042, 0.155, Math.PI / 2 - 0.24, side * 0.12, 0);
+      addCyl(h, 0.032, 0.044, 0.24, 12, MAT.sleeve, side * 0.015, -0.042, 0.155, Math.PI / 2 - 0.24, side * 0.12, 0);
       // Rounded wrist cuff + tactical watch/strap
       addCyl(h, 0.031, 0.033, 0.034, 12, MAT.gloveTrim, side * 0.004, -0.014, 0.052, Math.PI / 2 - 0.16, 0, 0);
       // Contoured palm + carbon knuckle shell
@@ -1056,6 +1057,34 @@
       return buildWeaponModel(WEAPON_CATALOG[safeId], false).group;
     }
 
+    // 근접 무기: 앞을 향한 전술 나이프. hands 가 false 면 3인칭용으로 손을 뺀다
+    const knifeSteel = new THREE.MeshStandardMaterial({ color: 0xaebfd0, metalness: 0.25, roughness: 0.35 });
+    function createKnifeModel(hands = true) {
+      const g = new THREE.Group();
+      addExtrudedProfile(g, [[-0.045, -0.024], [-0.30, -0.024], [-0.375, 0.006], [-0.325, 0.026], [-0.045, 0.026]], 0.009, knifeSteel);
+      addBox(g, 0.004, 0.012, 0.20, MAT.steelDark, 0, 0.012, -0.17);
+      addBox(g, 0.030, 0.078, 0.016, MAT.steelDark, 0, 0, -0.036);
+      addBox(g, 0.026, 0.038, 0.125, MAT.gripRub, 0, 0, 0.034);
+      for (let i = 0; i < 4; i++) addBox(g, 0.029, 0.041, 0.008, MAT.polymer, 0, 0, -0.006 + i * 0.027);
+      addBox(g, 0.030, 0.044, 0.018, MAT.gold, 0, 0, 0.104);
+      if (hands) {
+        // 휘두를 때 소매 끝이 화면에 드러나지 않게, 소매를 손목 쪽은 그대로 두고 뒤로만 늘인다
+        const sleeve = addTacticalHand(g, 0.004, -0.018, 0.045, 1, 0.12).children[0], axis = new THREE.Vector3(0, 1, 0).applyQuaternion(sleeve.quaternion), k = 5;
+        sleeve.position.addScaledVector(axis, Math.sign(axis.z) * 0.24 * (k - 1) / 2); sleeve.scale.y *= k;
+      }
+      return g;
+    }
+
+    // 1인칭 손과 소매를 고른 캐릭터에 맞춘다. 단색이 또렷하도록 무늬는 뺀다
+    function setHandStyle({ sleeve, glove, trim }) {
+      [[MAT.sleeve, sleeve], [MAT.glove, glove], [MAT.gloveTrim, trim]].forEach(([m, hex]) => { m.color.setHex(hex).convertSRGBToLinear(); if (m.map) { m.map = null; m.needsUpdate = true; } });
+    }
+    // 휘두르는 무기용 손: 소매를 뒤로 길게 늘여 끝이 화면에 드러나지 않게 한다
+    function addMeleeHand(g, side = 1) {
+      const h = addTacticalHand(g, 0.004 * side, -0.012, 0.03, side, 0.12), sl = h.children[0], axis = new THREE.Vector3(0, 1, 0).applyQuaternion(sl.quaternion), k = 5;
+      sl.position.addScaledVector(axis, Math.sign(axis.z) * 0.24 * (k - 1) / 2); sl.scale.y *= k; return h;
+    }
+
     const previewCache = {};
     const shopPreviewCache = {};
 
@@ -1215,7 +1244,7 @@
       try {
         const W = 520, H = 300;
         const pScene = new THREE.Scene();
-        pScene.background = new THREE.Color(0x0c1322);
+        pScene.background = new THREE.Color(0x8a5a22);
         const pCam = new THREE.PerspectiveCamera(32, W / H, 0.02, 20);
         // 3-Point AAA Tactical Studio Lighting + Subtle Floor Grid Reflection Plane!
         const keyL = new THREE.DirectionalLight(0xfff6e8, 2.75); keyL.position.set(2.4, 3.0, 2.6);
@@ -1237,6 +1266,11 @@
         mainRenderer.toneMapping = THREE.ACESFilmicToneMapping;
         mainRenderer.outputEncoding = THREE.sRGBEncoding;
 
+        // 게임 화면과 같은 잉크 외곽선·색감으로 썸네일을 찍는다
+        const toonFX = window.ApexFX && window.ApexFX.ApexPostFX ? new window.ApexFX.ApexPostFX(mainRenderer, W, H) : null;
+        if (toonFX) { toonFX.lite = true; toonFX.garageMode = 1.0; toonFX.exposure = 1.25; }
+        const shoot = () => { if (toonFX) toonFX.render(pScene, pCam); else mainRenderer.render(pScene, pCam); };
+
         // Generous Studio Framing so Long Weapons (Barrett / RPG-7 / M870) NEVER clip edges!
         const views = [
           { cam: [0.42, 0.08, -0.02], look: [0, 0.01, -0.03] },   // Pistol M9A3
@@ -1254,7 +1288,7 @@
           const v = views[id] || views[1];
           pCam.position.set(v.cam[0], v.cam[1], v.cam[2]);
           pCam.lookAt(v.look[0], v.look[1], v.look[2]);
-          mainRenderer.render(pScene, pCam);
+          shoot();
           const url = mainRenderer.domElement.toDataURL('image/png');
           previewCache[id] = url;
           shopPreviewCache[`w${id}`] = url;
@@ -1274,11 +1308,12 @@
           const dist = (k === 'p_scope16x' || k === 'p_suppressor' || k === 'p_scope8x') ? 0.68 : 0.52;
           pCam.position.set(0.0, 0.07, dist);
           pCam.lookAt(0, 0, 0);
-          mainRenderer.render(pScene, pCam);
+          shoot();
           shopPreviewCache[k] = mainRenderer.domElement.toDataURL('image/png');
           pScene.remove(grp);
         });
 
+        if (toonFX) toonFX.dispose();
         mainRenderer.setPixelRatio(prevPR);
         mainRenderer.setSize(prevSize.x, prevSize.y, false);
         mainRenderer.toneMapping = prevTone;
@@ -1296,6 +1331,9 @@
       WEAPON_CATALOG,
       COUNT: WEAPON_CATALOG.length,
       getWeaponModel,
+      createKnifeModel,
+      setHandStyle,
+      addMeleeHand,
       applyAttachmentsToModel,
       getOpticRailY,
       getOpticAdsConfig,

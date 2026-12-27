@@ -216,7 +216,7 @@
       weakL.rotation.x = Math.PI / 2; weakL.position.set(-2.45, 1.2, 0.5);
       const weakR = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.88, 3.0, 14), DMAT.bossWeak);
       weakR.rotation.x = Math.PI / 2; weakR.position.set( 2.45, 1.2, 0.5);
-      const exhaustMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending });
+      const exhaustMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false });
       const exhL = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.22, 1.5, 10), exhaustMat); exhL.rotation.x = Math.PI / 2; exhL.position.set(-2.45, 1.2, -1.6);
       const exhR = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.22, 1.5, 10), exhaustMat); exhR.rotation.x = Math.PI / 2; exhR.position.set( 2.45, 1.2, -1.6);
 
@@ -383,6 +383,7 @@
       const met = getMatchMetrics ? (getMatchMetrics() || {}) : {};
       const isS8 = !!met.isSector8;
       const isMp = !!met.isMp;
+      const isStage = !!met.isStage;
 
       ov.classList.remove('is-victory', 'is-wasted');
       ov.classList.add(isWin ? 'is-victory' : 'is-wasted');
@@ -391,7 +392,7 @@
       const shotsHit = Math.max(0, met.shotsHit || 0);
       const accPct = shotsFired > 0 ? Math.min(100, Math.round((shotsHit / shotsFired) * 100)) : 0;
       const hsPct = director.kills > 0 ? Math.min(100, Math.round((director.headshots / director.kills) * 100)) : 0;
-      const ptsEarned = Math.max(0, met.sessionScore || 0) + (isWin ? (director.bossKilled ? 350 : (isS8 ? 500 : 0)) : 0);
+      const ptsEarned = Math.max(0, met.sessionScore || 0) + (isWin && !isStage ? (director.bossKilled ? 350 : (isS8 ? 500 : 0)) : 0);
 
       let grade = 'C';
       if (isWin) {
@@ -403,6 +404,10 @@
         else if (director.kills >= 8 || (isS8 && (met.clearedRooms || 0) >= 2)) grade = 'B';
         else grade = 'C';
       }
+      if (isStage) { // 클리어는 시간·명중률·치명 부위로, 실패는 어디까지 갔는지로 매긴다
+        const pt = (director.matchTime < 480 ? 2 : (director.matchTime < 720 ? 1 : 0)) + (accPct >= 55 ? 1 : 0) + (hsPct >= 25 ? 1 : 0);
+        grade = isWin ? ['B', 'A', 'S', 'S+', 'S+'][pt] : (met.bossSeen ? 'B' : 'C');
+      }
 
       if (eyebrow) eyebrow.textContent = isWin ? 'OPERATION COMPLETE · AFTER ACTION REPORT' : 'KIA · OPERATOR DOWN';
       title.textContent = isWin ? (isS8 ? 'EXTRACTION SUCCESS' : (isMp ? 'MATCH VICTORY' : 'MISSION CLEARED')) : 'WASTED';
@@ -412,14 +417,20 @@
           ? (isS8 ? '8섹터 미로 전 구역 돌파 및 최종 탈출 성공' : (isMp ? `멀티플레이 최종 승리 (${met.mpMyWins || 0} : ${met.mpRivalWins || 0})` : 'APEX VALKYRIE MK-II 최종 보스 격파 완료'))
           : (isS8 ? `8섹터 작전 중 전사 · ${met.clearedRooms || 0}/8 방 돌파` : (isMp ? `멀티플레이 패배 (${met.mpMyWins || 0} : ${met.mpRivalWins || 0})` : '교전 중 전사 — 장비를 재정비하고 다시 투입하세요'));
       }
+      if (isStage) {
+        if (eyebrow) eyebrow.textContent = isWin ? `STAGE ${met.stageNo} · ${met.stageName}` : `STAGE ${met.stageNo} · 작전 실패`;
+        title.textContent = isWin ? 'STAGE CLEAR' : 'WASTED';
+        if (subtitle) subtitle.textContent = isWin ? `${met.bossName} 격파 — 다시 도전하면 건물 구조가 새로 바뀝니다` : (met.bossSeen ? `${met.bossName}에게 쓰러졌습니다 — 충격파는 점프로 피할 수 있습니다` : '보스에게 닿지 못했습니다 — 다음 건물은 구조가 다릅니다');
+      }
       if (rankLetter) rankLetter.textContent = grade;
       rank.textContent = isS8
         ? `SECTOR-8 LABYRINTH · CLEAR ${met.clearedRooms || 0}/8 ROOMS`
         : (isMp ? `ONLINE 2P ARENA · ${met.mpMode === 'pve' ? 'PVE 처치 경쟁' : '1:1 결투'}` : `URBAN WARZONE · ${WANTED_LABELS[director.wantedLevel]}`);
 
+      if (isStage) rank.textContent = `LV.${met.level} · 총기 ${met.guns}자루 획득 · 치명타 ${met.crits}회`;
       const m = Math.floor(director.matchTime / 60), s = Math.floor(director.matchTime % 60);
-      const modeCardLabel = isS8 ? '돌파한 섹터' : (isMp ? '라운드 스코어' : '최종 보스');
-      const modeCardVal = isS8
+      const modeCardLabel = isStage ? '탐색한 방' : isS8 ? '돌파한 섹터' : (isMp ? '라운드 스코어' : '최종 보스');
+      const modeCardVal = isStage ? `${met.clearedRooms} / ${met.totalRooms}` : isS8
         ? `${met.clearedRooms || 0} / ${met.totalRooms || 8} 방`
         : (isMp ? `${met.mpMyWins || 0}승 : ${met.mpRivalWins || 0}패` : (director.bossKilled ? '격파 (+350P)' : (director.bossSpawned ? '교전 중 전사' : '미출현')));
 
@@ -482,7 +493,7 @@
     function syncHud() {
       const ar = curArena();
       const met = getMatchMetrics ? (getMatchMetrics() || {}) : {};
-      const hideWanted = !!(ar && ar.isSector8) || !!met.isMp;
+      const hideWanted = !!(ar && (ar.isSector8 || ar.isStage)) || !!met.isMp;
       const wantedWrap = document.getElementById('hud-wanted');
       if (wantedWrap) wantedWrap.classList.toggle('hidden-mode', hideWanted);
 

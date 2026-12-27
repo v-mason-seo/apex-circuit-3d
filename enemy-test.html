@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>적 모델 테스트</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; overflow: hidden; background: #1a1d22; color: #e8eaed; font: 14px/1.45 system-ui, sans-serif }
+  canvas { display: block; touch-action: none }
+  #panel { position: fixed; top: 0; left: 0; width: 300px; max-height: 100dvh; overflow: auto; padding: 14px; background: rgba(18,21,26,.92) }
+  #stats { position: fixed; top: 12px; right: 12px; padding: 10px 12px; background: rgba(18,21,26,.88); border-radius: 6px; font-variant-numeric: tabular-nums; white-space: pre; text-align: right }
+  h1 { font-size: 16px; margin: 0 0 10px } h2 { font-size: 13px; margin: 14px 0 6px; color: #a9b0ba; font-weight: 600 }
+  label { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; margin: 5px 0 }
+  label.c { display: flex }
+  select, button, input[type=number] { width: 100%; min-width: 0; min-height: 30px; background: #2a2f37; color: inherit; border: 1px solid #434a55; border-radius: 4px; padding: 3px 6px; font: inherit }
+  input[type=range] { width: 100%; min-width: 0 }
+  .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px }
+  #drop { padding: 12px; border: 1px dashed #6b7482; border-radius: 6px; text-align: center; cursor: pointer }
+  #drop.over { border-color: #8ab4f8; background: #26303f }
+  #msg { white-space: pre-wrap; color: #f3c969; overflow-wrap: anywhere } #credit { color: #a9b0ba; overflow-wrap: anywhere }
+  #toggle { display: none }
+  @media (max-width: 700px) { #toggle { display: block; position: fixed; left: 10px; bottom: 10px; width: auto; min-height: 44px; z-index: 2; padding: 0 16px } #panel { display: none; padding-bottom: 64px } #panel.open { display: block } }
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>적 모델 테스트</h1>
+  <div id="drop" role="button" tabindex="0">GLB / FBX 파일을 끌어다 놓거나 클릭<input id="file" type="file" accept=".glb,.fbx" hidden></div>
+  <h2>적 종류별 모델</h2><div id="roles"></div>
+  <label>전부 변경<select id="all"></select></label>
+  <h2>환경</h2>
+  <label>품질<select id="quality"><option value="ultra">PC 울트라</option><option value="high">PC 보통</option><option value="fast">PC 저사양</option><option value="mobile">모바일</option></select></label>
+  <label><span>인원 <b id="countV"></b></span><input id="count" type="range" min="1" max="40"></label>
+  <label>동작<select id="action"></select></label>
+  <label class="c"><input id="hitbox" type="checkbox"> 피격 판정 보기</label>
+  <h2>맞추기: <span id="tuneName"></span></h2>
+  <label>키 (m)<input id="height" type="number" step="0.01"></label>
+  <label>방향 보정<input id="yaw" type="number" step="15"></label>
+  <label>총 위치<span class="xyz" id="wpos"></span></label>
+  <label>총 회전<span class="xyz" id="wrot"></span></label>
+  <button id="copy">설정 JSON 복사</button>
+  <p id="msg" role="status"></p><p id="credit"></p>
+</div>
+<button id="toggle">설정</button>
+<div id="stats"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="human-rig.js"></script>
+<script src="enemy-rig.js"></script>
+<script>
+(async () => {
+  'use strict';
+  const $ = id => document.getElementById(id), ROLES = { assault: '돌격병', rusher: '돌파병', sniper: '저격수', heavy: '중장갑병' };
+  const CURRENT = ApexEnemyRig.LEGACY, params = new URLSearchParams(location.search);
+  const isMobile = matchMedia('(pointer: coarse)').matches;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: !isMobile, powerPreference: 'high-performance' });
+  renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.prepend(renderer.domElement);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd9b9a4); scene.fog = new THREE.Fog(0xd9b9a4, 50, 120);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200); camera.position.set(-1.6, 1.8, 6.5);
+  const orbit = new THREE.OrbitControls(camera, renderer.domElement); orbit.target.set(0, 1.1, 0);
+  scene.add(new THREE.HemisphereLight(0xffe2cf, 0x5a5048, 0.85));
+  const sun = new THREE.DirectionalLight(0xffd9b0, 1.5); sun.position.set(12, 18, 14); sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, far: 60 }); sun.shadow.bias = -0.0005; scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: 0x38332f, roughness: 0.95 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  addEventListener('resize', resize);
+
+  let cfg;
+  try { cfg = await ApexEnemyRig.loadConfig(); } catch (e) { $('msg').textContent = e.message; return; }
+  let enemies = [], token = 0, tuned = '';
+
+  const names = () => [...Object.keys(cfg.models), CURRENT];
+  const fill = (sel, val) => { sel.replaceChildren(...names().map(n => new Option(n === CURRENT ? '(기존 도형 모델)' : n, n))); sel.value = val; };
+  for (const [r, label] of Object.entries(ROLES)) {
+    const l = document.createElement('label'), s = document.createElement('select');
+    l.append(label, s); $('roles').append(l); s.id = 'role-' + r;
+    s.onchange = () => { cfg.roles[r].model = s.value; tuned = s.value; rebuild(); };
+  }
+  const refresh = () => { for (const r in ROLES) fill($('role-' + r), cfg.roles[r].model); fill($('all'), tuned || cfg.roles.assault.model); };
+  const setAll = id => { for (const r in ROLES) cfg.roles[r].model = id; tuned = id; refresh(); return rebuild(); };
+  $('all').onchange = () => setAll($('all').value);
+
+  // 기존 모델을 같은 조건에서 비교하기 위한 어댑터
+  function legacy(role) {
+    const rig = ApexHumanRig.createHumanRig({ isPlayer: false, role }); let phase = Math.random() * 6, act = 'idle';
+    return { root: rig.root, hitParts: rig.hitParts, level: 0, setAction: a => (act = a, true), flash() {}, legacy: true,
+      dispose() { if (rig.root.parent) rig.root.parent.remove(rig.root); rig.root.traverse(o => o.geometry && o.geometry.dispose()); },
+      update(dt) { phase += dt * (act === 'run' ? 9 : 5); ApexHumanRig.animateHumanRig(rig, phase, { pose: ['idle', 'walk', 'run', 'crouch', 'aim'].includes(act) ? act : 'aim', speed: act === 'run' ? 6 : 3, aim: act === 'aim' || act === 'fire' }); } };
+  }
+
+  async function rebuild() {
+    const my = ++token, q = cfg.quality[$('quality').value], n = +$('count').value, roles = Object.keys(ROLES);
+    $('msg').textContent = '불러오는 중…';
+    renderer.setPixelRatio(Math.min(devicePixelRatio, { ultra: 1.85, high: 1.35 }[$('quality').value] || 1)); resize();
+    renderer.shadowMap.enabled = sun.castShadow = q.shadowDistance > 0; ground.material.needsUpdate = true;
+    const ids = [...new Set(roles.map(r => cfg.roles[r].model))].filter(i => i !== CURRENT), tpl = {};
+    try {
+      await Promise.all(ids.map(async id => { if (!cfg.models[id]) throw new Error(`models.json 에 "${id}" 가 없습니다`); tpl[id] = await ApexEnemyRig.loadTemplate(cfg.models[id], q); }));
+      if (my !== token) return;
+      enemies.forEach(e => e.dispose()); enemies = [];
+      for (let i = 0; i < n; i++) {
+        const role = roles[i % 4], rc = cfg.roles[role];
+        const e = rc.model === CURRENT ? legacy(role) : ApexEnemyRig.createEnemy(tpl[rc.model], { role, tint: rc.tint, scale: rc.scale });
+        // 앞줄 4명 뒤로 갈수록 멀어지는 실제 교전과 비슷한 배치
+        const row = Math.floor(i / 4); e.root.position.set((i % 4 - 1.5) * (1.5 + row * 0.9), 0, -row * (4 + row * 1.4));
+        scene.add(e.root); enemies.push(e); act(e); e.hitParts.forEach(p => { p.userData.enemy = e; });
+      }
+      showHit();
+      $('msg').textContent = ids.flatMap(id => tpl[id].warnings.map(w => `[${id}] ${w}`)).join('\n');
+      $('credit').textContent = ids.map(id => cfg.models[id].credit).filter(Boolean).join('\n');
+    } catch (e) { if (my === token) $('msg').textContent = '오류: ' + (e.message || e); console.error(e); }
+    syncTune();
+  }
+  const SPEED = { walk: 2.6, run: 5.5 };
+  // 조준·앉기는 동작 파일이 없어도 코드로 자세를 잡으므로 게임과 같은 경로로 재생한다
+  const act = e => { const a = $('action').value; if (e.legacy || ['hit', 'death'].includes(a)) return e.setAction(a); e.setPose(a === 'crouch' ? 'crouch' : a, { speed: SPEED[a] || 0, aim: ['aim', 'fire', 'crouch'].includes(a) }); return true; };
+  const showHit = () => enemies.forEach(e => { if (!e.legacy) e.hitParts.forEach(p => { p.visible = $('hitbox').checked; }); });
+
+  /* 맞추기 */
+  const num = (box, i, step) => { const el = document.createElement('input'); el.type = 'number'; el.step = step; el.ariaLabel = 'XYZ'[i]; $(box).append(el); return el; };
+  const wp = [0, 1, 2].map(i => num('wpos', i, 0.01)), wr = [0, 1, 2].map(i => num('wrot', i, 5));
+  function syncTune() {
+    if (!cfg.models[tuned]) tuned = Object.values(cfg.roles).map(r => r.model).find(m => cfg.models[m]) || '';
+    const d = cfg.models[tuned]; $('tuneName').textContent = tuned || '-'; if (!d) return;
+    $('height').value = d.height || 1.82; $('yaw').value = d.yaw || 0;
+    const w = d.weapon || {}; wp.forEach((e, i) => e.value = (w.position || [0, 0, 0])[i]); wr.forEach((e, i) => e.value = (w.rotation || [0, 0, 0])[i]);
+  }
+  [$('height'), $('yaw'), ...wp, ...wr].forEach(el => el.onchange = () => {
+    const d = cfg.models[tuned]; if (!d) return;
+    d.height = Math.max(0.1, +$('height').value || 1.82); d.yaw = +$('yaw').value || 0;
+    d.weapon = { ...d.weapon, position: wp.map(e => +e.value || 0), rotation: wr.map(e => +e.value || 0) }; rebuild();
+  });
+  $('copy').onclick = async () => {
+    const out = JSON.parse(JSON.stringify(cfg)); let temp = false;
+    for (const k in out.models) if ((out.models[k].url || '').startsWith('blob:')) { delete out.models[k]; temp = true; }
+    try { await navigator.clipboard.writeText(JSON.stringify(out, null, 2)); $('msg').textContent = '복사했습니다. models/enemies/models.json 에 붙여 넣으세요.' + (temp ? '\n끌어다 놓은 파일은 빠졌습니다. tools/optimize-enemy.mjs 로 먼저 등록하세요.' : ''); }
+    catch { $('msg').textContent = '복사하지 못했습니다.'; }
+  };
+
+  /* 파일 놓기: 등록 없이 바로 확인 */
+  const take = f => {
+    if (!f) return; const ext = f.name.split('.').pop().toLowerCase();
+    if (!['glb', 'fbx'].includes(ext)) { $('msg').textContent = 'GLB 또는 FBX 파일만 됩니다.'; return; }
+    const id = '파일: ' + f.name; cfg.models[id] = { url: URL.createObjectURL(f), ext, height: 1.82, yaw: 0 }; setAll(id);
+  };
+  $('drop').onclick = () => $('file').click(); $('drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
+  $('file').onclick = e => e.stopPropagation(); $('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
+  addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+  addEventListener('dragleave', () => $('drop').classList.remove('over'));
+  addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); take(e.dataTransfer.files[0]); });
+
+  ApexEnemyRig.ACTIONS.forEach(a => $('action').add(new Option(a, a)));
+  $('action').value = params.get('action') || 'idle'; $('quality').value = params.get('quality') || (isMobile ? 'mobile' : 'high');
+  const setCount = v => { $('count').value = v; $('countV').textContent = v; };
+  setCount(params.get('count') || cfg.quality[$('quality').value].maxEnemies);
+  $('count').oninput = () => setCount($('count').value); $('count').onchange = rebuild;
+  $('quality').onchange = () => { setCount(cfg.quality[$('quality').value].maxEnemies); rebuild(); };
+  $('action').onchange = () => { const ok = enemies.map(act); if (ok.includes(false)) $('msg').textContent = `이 모델에는 "${$('action').value}" 동작이 없습니다.`; };
+  $('hitbox').onchange = showHit; $('toggle').onclick = () => $('panel').classList.toggle('open');
+
+  /* 클릭 사격: 어느 부위에 맞았는지 확인 */
+  const ray = new THREE.Raycaster(); let down = null;
+  const shoot = (x, y) => {
+    ray.setFromCamera({ x: x / innerWidth * 2 - 1, y: 1 - y / innerHeight * 2 }, camera);
+    const h = ray.intersectObjects(enemies.flatMap(e => e.hitParts), false)[0]; if (!h) return null;
+    const e = h.object.userData.enemy; e.flash(0xff5544, 1.2); setTimeout(() => e.flash(0, 1), 120);
+    if (e.setAction('hit')) setTimeout(() => act(e), 500);
+    $('msg').textContent = `명중: ${h.object.userData.hitZone} · ${h.distance.toFixed(1)}m`; return h.object.userData.hitZone;
+  };
+  renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) shoot(e.clientX, e.clientY); });
+
+  const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(); let last = performance.now(), acc = 0, frames = 0, cpu = 0; const live = {};
+  const step = dt => {
+    orbit.update(); camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const e of enemies) e.update(dt, camera, frustum); renderer.render(scene, camera);
+  };
+  const loop = now => {
+    requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000), raw = now - last; last = now;
+    const t0 = performance.now(); step(dt); cpu += performance.now() - t0; acc += raw; frames++;
+    if (acc >= 500) {
+      const lod = [0, 0, 0]; enemies.forEach(e => lod[e.level]++);
+      Object.assign(live, { fps: frames * 1000 / acc, cpu: cpu / frames, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, lod, enemies: enemies.length });
+      $('stats').textContent = `FPS ${live.fps.toFixed(0)}\nCPU ${live.cpu.toFixed(1)}ms\n그리기 명령 ${live.calls}\n삼각형 ${live.tris.toLocaleString()}\n텍스처 ${live.textures}\nLOD ${lod.join(' / ')}`; acc = frames = cpu = 0;
+    }
+  };
+  // 화면 주사율에 묶이지 않는 프레임당 비용: gl.finish 로 GPU까지 기다린다
+  const bench = (n = 120) => { const gl = renderer.getContext(), px = new Uint8Array(4), ts = []; for (let i = 0; i < n; i++) { const t = performance.now(); step(1 / 60); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); ts.push(performance.now() - t); } ts.sort((a, b) => a - b); return { median: +ts[n >> 1].toFixed(2), p95: +ts[Math.floor(n * .95)].toFixed(2) }; };
+  window.enemyTest = { live, bench, setAll, rebuild, shoot, camera, orbit, get enemies() { return enemies; }, cfg };
+
+  refresh(); await (params.get('model') ? setAll(params.get('model') === 'current' ? CURRENT : params.get('model')) : rebuild()); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
