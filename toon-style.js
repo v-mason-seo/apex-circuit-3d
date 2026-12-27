@@ -101,6 +101,7 @@
       float x = p.x + bend;
       float cell = floor( x );
       float d = abs( fract( x ) - 0.5 );
+      if ( d >= width + 0.13 ) return 0.0; // 선과 선 사이는 더 계산할 것이 없다
       float n = toonNoise( vec2( cell * 7.31, p.y * 0.22 + toonHash( vec2( cell, 3.7 ) ) * 40.0 ) );
       float w = width * smoothstep( 0.28, 0.75, n );
       return 1.0 - smoothstep( w, w + 0.13, d );
@@ -109,21 +110,32 @@
     // 화면에서 선 간격이 거의 일정하도록 거리에 맞춰 두 배율을 섞는다
     float toonHatch( const in vec3 pos, const in float lit ) {
       vec3 dx = dFdx( pos ), dy = dFdy( pos );
+      // 밝은 면에는 선이 없다. 화면의 상당 부분이 여기서 끝난다 (미분은 분기 밖에서 먼저 구해야 한다)
+      float shade = 1.0 - smoothstep( 0.10, 0.32, lit );
+      if ( shade <= 0.0 ) return 0.0;
       vec3 n = abs( cross( dx, dy ) );
       vec2 p = n.y > max( n.x, n.z ) ? pos.xz : ( n.x > n.z ? pos.zy : pos.xy );
       vec2 pa = vec2( p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6 );
       vec2 pb = vec2( p.x * 0.7 - p.y * 0.714, p.y * 0.7 + p.x * 0.714 );
-      float px = max( max( length( dFdx( pa ) ), length( dFdy( pa ) ) ), 1e-6 );
+      vec2 qx = n.y > max( n.x, n.z ) ? dx.xz : ( n.x > n.z ? dx.zy : dx.xy );
+      vec2 qy = n.y > max( n.x, n.z ) ? dy.xz : ( n.x > n.z ? dy.zy : dy.xy );
+      float px = max( max( length( qx ), length( qy ) ), 1e-6 ); // pa 는 p 를 돌린 것이라 변화량의 길이가 같다
       float lod = log2( 1.0 / ( px * 13.0 ) );
       float f0 = exp2( floor( lod ) );
       float t = smoothstep( 0.2, 0.8, fract( lod ) );
-      float shade = 1.0 - smoothstep( 0.10, 0.32, lit );
-      float a = mix( toonStroke( pa * f0, 0.17 ), toonStroke( pa * f0 * 2.0, 0.17 ), t ) * shade;
+      float a = 0.0, b = 0.0;
+      if ( t < 1.0 ) a += toonStroke( pa * f0, 0.17 ) * ( 1.0 - t );
+      if ( t > 0.0 ) a += toonStroke( pa * f0 * 2.0, 0.17 ) * t;
+      a *= shade;
       float deep = 1.0 - smoothstep( 0.01, 0.12, lit );
-      float b = mix( toonStroke( pb * f0, 0.12 ), toonStroke( pb * f0 * 2.0, 0.12 ), t ) * deep;
       // 넓은 바닥은 선이 많으면 어지러우므로 연하게
       // 교차선은 군데군데 뭉치게 해서 철망처럼 보이지 않게 한다
-      float patches = smoothstep( 0.45, 0.7, toonNoise( p * f0 * 0.09 + 11.0 ) );
+      float patches = deep > 0.0 ? smoothstep( 0.45, 0.7, toonNoise( p * f0 * 0.09 + 11.0 ) ) : 0.0;
+      if ( patches > 0.0 ) {
+        if ( t < 1.0 ) b += toonStroke( pb * f0, 0.12 ) * ( 1.0 - t );
+        if ( t > 0.0 ) b += toonStroke( pb * f0 * 2.0, 0.12 ) * t;
+        b *= deep;
+      }
       a *= 0.45 + 0.55 * smoothstep( 0.25, 0.6, toonNoise( p * f0 * 0.07 ) );
       return max( a, b * 0.75 * patches ) * ( n.y > max( n.x, n.z ) ? 0.5 : 1.0 );
     }
@@ -166,6 +178,11 @@
     'material.diffuseColor = diffuseColor.rgb * ( 1.0 - metalnessFactor );',
     `diffuseColor.rgb = toonAlbedo( diffuseColor.rgb );
      material.diffuseColor = diffuseColor.rgb * ( 1.0 - metalnessFactor * 0.45 );`);
+  // 거친 비금속(벽·바닥·소품)은 환경 반사가 거의 보이지 않는데 텍스처를 16번 읽는다. 반사가 보이는 재질만 계산한다
+  patch('lights_fragment_maps',
+    'radiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel );',
+    `if ( material.specularRoughness < 0.6 || max( material.specularColor.r, max( material.specularColor.g, material.specularColor.b ) ) > 0.12 )
+      radiance += getLightProbeIndirectRadiance( geometry.viewDir, geometry.normal, material.specularRoughness, maxMipLevel );`);
   C.lights_fragment_maps += /* glsl */`
     #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     {

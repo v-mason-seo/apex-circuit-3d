@@ -29,7 +29,7 @@
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   /* ------------------------------ 1. 배치 만들기 ------------------------------ */
-  function generateLayout(seed, { mainRooms = 7 } = {}) {
+  function generateLayout(seed, { mainRooms = 7, sideRooms = ['treasure', 'elite', 'rest', 'treasure'], themes: themeList = COMBAT_THEMES } = {}) {
     const R = rng(seed), pick = a => a[Math.floor(R() * a.length)], range = (a, b) => a + R() * (b - a);
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const key = (x, y) => `${x},${y}`;
@@ -54,7 +54,7 @@
 
     // 2) 곁길: 보물방 둘, 정예방 하나, 의무실 하나. 보스방에는 붙이지 않는다
     const bossKeys = new Set(Object.values(SIDES).map(([dx, dy]) => key(path[mainRooms - 1][0] + dx, path[mainRooms - 1][1] + dy)));
-    ['treasure', 'elite', 'rest', 'treasure'].forEach((kind, n) => {
+    sideRooms.forEach((kind, n) => {
       const spots = [];
       cells.forEach((c, i) => {
         if (c.kind === 'boss' || c.kind === 'start' || !c.main || (n === 0 && i > 3) || (n > 0 && i < 2)) return;
@@ -72,7 +72,7 @@
     shuffle(extra).slice(0, 2).forEach(l => { if (R() < 0.6) links.push(l); });
 
     // 4) 방 크기와 테마
-    const themes = shuffle(COMBAT_THEMES.slice()); let ti = 0;
+    const themes = shuffle(themeList.slice()); let ti = 0;
     const rooms = cells.map((c, id) => {
       const small = c.kind === 'treasure' || c.kind === 'rest';
       const w = c.kind === 'boss' ? 40 : (small ? range(17, 21) : (c.kind === 'start' ? 24 : range(25, 35))), d = c.kind === 'boss' ? 40 : (small ? range(17, 21) : (c.kind === 'start' ? 24 : range(25, 35)));
@@ -310,7 +310,7 @@
           physics.registerRigidBody(barrel ? { mesh: m, pos: m.position, halfExtents: new THREE.Vector3(.46, .64, .46), radius: .48, mass: 22, restitution: .3, matType: 'metal', destructible: true, explosive: true, hp: 34, kind: 'barrel' } : { mesh: m, pos: m.position, halfExtents: new THREE.Vector3(.52, .52, .52), mass: 14, restitution: .3, matType: 'wood', destructible: true, hp: 46, kind: 'crate' });
         });
       }
-      [W.mesh(wallMat(), false, true), F.mesh(floorMat(z.isHall ? 'hall' : T.floor), false, true), C.mesh(propMat(), false, false), P.mesh(propMat(), true, true), G.mesh(glowMat(), false, false)].forEach(m => { if (m) g.add(m); });
+      [W.mesh(wallMat(), false, true), F.mesh(floorMat(z.isHall ? 'hall' : T.floor), false, true), C.mesh(propMat(), false, false), P.mesh(propMat(), true, true), G.mesh(glowMat(), false, false)].forEach((m, i) => { if (m) { m.userData.rank = i === 3 ? 0 : 1; g.add(m); } });
     }
 
     function buildDoor(o) {
@@ -358,11 +358,11 @@
     }
     function markRoom(id) { signs.forEach(s => { if (s.id === id) s.m.userData.redraw(s.rm, true); }); stamps.forEach(s => { if (s.id === id) s.m.visible = true; }); }
 
-    function buildArena({ arenaGroup, physicsWorld = null, seed = null } = {}) {
+    function buildArena({ arenaGroup, physicsWorld = null, seed = null, layout = undefined } = {}) {
       while (arenaGroup.children.length) arenaGroup.remove(arenaGroup.children[0]);
       if (physicsWorld && physicsWorld.clearWorld) physicsWorld.clearWorld();
       trash.splice(0).forEach(o => o.dispose()); boxes.length = 0; rayMeshes.length = 0; debris.length = 0; zoneGroups.clear();
-      root = arenaGroup; physics = physicsWorld; L = generateLayout(seed === null ? (Math.random() * 0xffffffff) >>> 0 : seed);
+      root = arenaGroup; physics = physicsWorld; L = generateLayout(seed === null ? (Math.random() * 0xffffffff) >>> 0 : seed, layout);
       const all = L.rooms.concat(L.halls); bounds = { minX: Math.min(...all.map(r => r.x0)) - 2, maxX: Math.max(...all.map(r => r.x1)) + 2, minZ: Math.min(...all.map(r => r.z0)) - 2, maxZ: Math.max(...all.map(r => r.z1)) + 2 }; bounds.width = bounds.maxX - bounds.minX; bounds.length = bounds.maxZ - bounds.minZ;
       all.forEach(buildZone); L.doors.forEach(buildDoor); buildSigns();
       // 조명 수가 바뀌면 셰이더를 다시 만들어야 하므로 두 개만 두고 플레이어가 있는 방으로 옮긴다
@@ -379,7 +379,8 @@
       L.doors.forEach(o => { o.near = Math.abs(o.x - p.x) < 7 && Math.abs(o.z - p.z) < 7 && Math.hypot(o.x - p.x, o.z - p.z) < 5.6; stepDoor(o, dt); });
       if (z === zoneNow) return; zoneNow = z; const show = new Set([z.id]);
       for (let k = 0; k < 2; k++) L.halls.forEach(h => { if (show.has(h.id) || h.rooms.some(r => show.has(r))) { show.add(h.id); if (k === 0 || z.isHall) h.rooms.forEach(r => show.add(r)); } });
-      zoneGroups.forEach((g, id) => { g.visible = show.has(id); }); L.doors.forEach(o => { o.group.visible = show.has(o.hallId); });
+      // 가까운 것부터 그려야 가려진 픽셀의 무거운 음영 계산을 건너뛴다: 적·총(10 이하) → 이 방 소품 → 이 방 벽 → 이웃 방
+      zoneGroups.forEach((g, id) => { g.visible = show.has(id); const near = id === z.id ? 11 : 13; g.children.forEach(m => { if (m.userData.rank !== undefined) m.renderOrder = near + m.userData.rank; }); }); L.doors.forEach(o => { o.group.visible = show.has(o.hallId); });
       const c = z.isHall ? 0x9fdcff : THEMES[z.theme].accent, sx = z.isHall ? 0 : (z.x1 - z.x0) * .25, sz = z.isHall ? 0 : (z.z1 - z.z0) * .25;
       lights.forEach((l, i) => { l.color.setHex(c); l.position.set(z.cx + (i ? sx : -sx), z.h - 1.4, z.cz + (i ? sz : -sz)); l.intensity = z.kind === 'boss' ? 1.5 : 0.8; l.distance = z.kind === 'boss' ? 46 : 32; });
     }

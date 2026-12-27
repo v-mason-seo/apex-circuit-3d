@@ -1191,7 +1191,7 @@
       sound: n => { if (n === 'equip') { if (sfx) sfx.playEquipSfx(); } else playFxSound(n); },
       // 스테이지 모드: 총마다 부착물을 달고, 가방이 차면 들고 있는 총과 바꾼다
       decorate: (wId, gun) => (stage.active ? stage.decorate(wId, gun) : gun), partNames: gun => (stage.active ? stage.partNames(gun) : []),
-      compare: wId => (stage.active ? stage.compare() : (fps.ownedWeapons.has(wId) ? { wId, gun: fps.guns[wId] } : null)), dropRate: () => (stage.active ? stage.STAGE.dropRate : 0.2)
+      compare: wId => (stage.active ? stage.compare() : (fps.ownedWeapons.has(wId) ? { wId, gun: fps.guns[wId] } : null)), dropRate: () => (stage.active ? stage.STAGE.loot.dropRate : 0.2)
     });
     const enemyAI = window.ApexEnemyAI.createEnemyAI({
       scene, fps, enemies, arena: () => arenaSystem, blocked: wallBetween, sound: playFxSound,
@@ -1217,8 +1217,8 @@
     });
     // 총·폭발이 헬기 보스와 추격차에 주는 피해에도 캐릭터 배율을 곱한다
     const hitBossCopter = (dmg, weak, pt) => { heroes.onDamage(dmg * fps.dmgMul); return combatDirector.damageBoss(dmg * fps.dmgMul, weak, pt); };
-    function spawnStageBoss({ name, hp, scale, x, z, roomId }) {
-      const rig = window.ApexDemonRig.createDemon('baron', { scale, tint: '#ffb09a' }), bot = createPooledRigSlot('heavy', rig);
+    function spawnStageBoss({ name, hp, scale, model = 'baron', tint = null, x, z, roomId }) {
+      const rig = window.ApexDemonRig.createDemon(model, { scale, tint }), bot = createPooledRigSlot('heavy', rig);
       Object.assign(bot, { isBoss: true, roleLabel: name, hp, maxHp: hp, hpMul: 1, roomId, alive: true, targetScale: 1, spawnScale: 0.4, bounty: 300, K: { label: name, hp: 5 }, kind: 'boss' });
       bot.pos.set(x, 0, z); bot.spawnPos.copy(bot.pos); bot.root.position.copy(bot.pos); bot.root.visible = true;
       return bot;
@@ -1239,6 +1239,14 @@
       const t = skills.tintOf(e);
       e.torsoMat.emissive.setHex(t ? t[0] : (e.isHvt ? 0xd97706 : 0x000000));
       e.torsoMat.emissiveIntensity = t ? t[1] : (e.isHvt ? 0.85 : 0);
+    }
+
+    // 전투 중 처음 나올 때 끊기지 않도록 미리 그려 둘 것들: 대기 중인 적과 순간 이펙트
+    function warmTargets() {
+      const p = new THREE.Vector3(camera.position.x, -40, camera.position.z);
+      skillRing(p, 0xffffff, 1);
+      if (arenaSystem && arenaSystem.isStage) stage.warm();
+      return enemies.map(e => e.root);
     }
 
     function getAliveWorldBotCount() {
@@ -5698,7 +5706,7 @@
       triggerKnifeSlash,
       buyUtility,
       spawnBossReinforcements,
-      loadEnemyModels,
+      loadEnemyModels, warmTargets,
       setEnemyQuality,
       getObjectiveSite: () => ((fps.pvpDuelMode || (arenaSystem && (arenaSystem.isSector8 || arenaSystem.isStage))) ? null : BREACH_SITES[breachOp.siteIdx % BREACH_SITES.length]),
       toggleThirdPerson,

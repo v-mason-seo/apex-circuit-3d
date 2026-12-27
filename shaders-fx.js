@@ -1914,8 +1914,29 @@
       this.quadMesh.geometry.dispose();
     }
 
+    // 한 번 만든 셰이더는 버리지 않는다. three 는 마지막 재질이 사라지면 셰이더도 지워서, 짧은 이펙트마다 다시 컴파일하며 끊긴다
+    pinPrograms() {
+      const list = this.renderer.info.programs;
+      if (!list || list.length === this._pinned) return;
+      this._pins = this._pins || new WeakSet();
+      list.forEach(p => { if (!this._pins.has(p)) { this._pins.add(p); p.usedTimes++; } });
+      this._pinned = list.length;
+    }
+
+    // 전투 중에 처음 나타날 물체를 로딩 화면 뒤에서 미리 한 번 그려, 셰이더 컴파일과 GPU 업로드를 끝내 둔다
+    prewarm(scene, camera, hidden = []) {
+      const shown = [], uncut = [];
+      hidden.forEach(root => root.traverse(o => { if (!o.visible && !o.userData.hitZone && !o.userData.coverBox) { o.visible = true; shown.push(o); } }));
+      scene.traverseVisible(o => { if (o.frustumCulled && (o.isMesh || o.isSprite || o.isLine || o.isPoints)) { o.frustumCulled = false; uncut.push(o); } });
+      this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
+      this.render(scene, camera);
+      uncut.forEach(o => { o.frustumCulled = true; }); shown.forEach(o => { o.visible = false; });
+      this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
+    }
+
     render(scene, camera) {
       const r = this.renderer;
+      this.pinPrograms();
       if (!this.enabled || !this.supported) {
         r.setRenderTarget(null);
         r.render(scene, camera);

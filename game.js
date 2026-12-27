@@ -114,15 +114,15 @@
 
       const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, isMobileDevice ? 5600 : 9000);
       scene.add(camera);
-      const renderer = new THREE.WebGLRenderer({ antialias: !isMobileDevice, powerPreference: 'high-performance' });
+      // 화면에는 후처리 결과만 그리므로 캔버스 자체의 계단 제거는 메모리만 쓴다 (경계 정리는 후처리가 한다)
+      const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
       renderer.outputEncoding = THREE.sRGBEncoding;
-      let mobileDpr = 1.0;
       let gfxQuality = localStorage.getItem('apex_gfx_quality') || (isMobileDevice ? 'high' : 'ultra');
       if (!['ultra', 'high', 'fast'].includes(gfxQuality)) gfxQuality = isMobileDevice ? 'high' : 'ultra';
-      renderer.setPixelRatio(isMobileDevice ? mobileDpr : Math.min(window.devicePixelRatio, gfxQuality === 'ultra' ? 1.85 : 1.35));
+      renderer.setPixelRatio(1); // 실제 배율은 renderScale 이 정한다
       renderer.shadowMap.enabled = !isMobileDevice && gfxQuality !== 'fast';
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.shadowMap.autoUpdate = false;
@@ -130,6 +130,12 @@
       container.appendChild(renderer.domElement);
 
       const postFX = new window.ApexFX.ApexPostFX(renderer, window.innerWidth, window.innerHeight);
+      const renderScale = window.ApexRenderScale.createRenderScale({
+        mobile: isMobileDevice,
+        apply: ratio => { renderer.setPixelRatio(ratio); postFX.setSize(window.innerWidth, window.innerHeight); }
+      });
+      const fitRenderScale = () => renderScale.configure(gfxQuality, window.innerWidth, window.innerHeight, window.devicePixelRatio);
+      fitRenderScale();
 
       const hemiLight = new THREE.HemisphereLight(0x8BB4F8, 0x161D2A, isMobileDevice ? 0.66 : 0.58);
       scene.add(hemiLight);
@@ -197,8 +203,6 @@
         // 자동 조절은 이번 실행에만 적용하고, 직접 고른 값만 저장한다
         if (!auto) { try { localStorage.setItem('apex_gfx_quality', q); } catch (e) {} }
         if (fpsSystem && fpsSystem.setEnemyQuality) fpsSystem.setEnemyQuality();
-        const dprCap = q === 'ultra' ? (isMobileDevice ? 1.15 : 1.85) : (q === 'high' ? (isMobileDevice ? 1.0 : 1.35) : (isMobileDevice ? 0.85 : 1.0));
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
         const useShadows = q !== 'fast' && (!isMobileDevice || q === 'ultra');
         renderer.shadowMap.enabled = useShadows;
         dirLight.castShadow = useShadows;
@@ -210,7 +214,7 @@
         postFX.bloomStrength = q === 'ultra' ? baseBloom : baseBloom * 0.72;
         renderer.toneMapping = postFX.enabled ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
         renderer.outputEncoding = postFX.enabled ? THREE.LinearEncoding : THREE.sRGBEncoding;
-        postFX.setSize(window.innerWidth, window.innerHeight);
+        fitRenderScale();
         const btn = document.getElementById('btn-gfx-toggle');
         if (btn) btn.textContent = `GFX ${q.toUpperCase()}`;
         if (!silent) showToast(`그래픽 품질: ${q.toUpperCase()}`);
@@ -4338,7 +4342,7 @@
             applyTimeOfDay(state.timeMode); // 실내(스테이지)와 야외의 조명을 맞춘다
             if (arenaSystem) {
               if (activeArenaImpl === stageArena) {
-                stageArena.buildArena({ arenaGroup, physicsWorld }); // 부를 때마다 새 지도
+                stageArena.buildArena({ arenaGroup, physicsWorld, layout: window.ApexStages.current().map }); // 부를 때마다 새 지도
               } else if (activeArenaImpl === sector8Arena) {
                 sector8Arena.buildArena({ arenaGroup, physicsWorld });
               } else {
@@ -4359,6 +4363,8 @@
               const outerR = arenaSystem ? (arenaSystem.ARENA_RADIUS - 56) : 664;
               fpsSystem.enterFPS(new THREE.Vector3(0, 0, outerR), Math.PI, 0);
             }
+            // 투입 화면이 덮고 있는 동안 전투에서 처음 나올 셰이더와 모델을 GPU 에 올려 둔다
+            postFX.prewarm(scene, camera, [...fpsSystem.warmTargets(), ...(activeArenaImpl === stageArena ? arenaGroup.children.filter(o => o.isGroup) : [])]);
             // Tactical 1.25s Deploy Briefing Curtain!
             const depOv = document.getElementById('fps-deploy-overlay');
             if (depOv) {
@@ -4421,7 +4427,7 @@
         sceneryGroup.visible = false;
         decoGroup.visible = false;
         groundMesh.visible = false;
-        if (arenaSystem) arenaSystem.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
+        if (arenaSystem) arenaSystem.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld, layout: window.ApexStages.current().map });
         if (fpsSystem) fpsSystem.buildShootingTargets();
         updateAtmosphere();
         mmMetrics.dirty = true;
@@ -6885,6 +6891,9 @@
       // Map Kind & Size Selector: Urban Warzone (2x/4x) vs Sector-8 Single Winding Valorant 8-Room Campaign!
       state.mapKind = 'stage';
       const stageInfo = document.getElementById('size-bar-stage');
+      const stageBtn = document.querySelector('.map-kind-btn[data-kind="stage"]'), stageDef = window.ApexStages.current();
+      if (stageBtn) stageBtn.textContent = `스테이지 ${stageDef.no} · ${stageDef.name}`;
+      if (stageInfo) stageInfo.textContent = stageDef.blurb;
       state.mapScale = 2;
       const urbanSizeBar = document.getElementById('size-bar-urban');
       const sector8SizeBar = document.getElementById('size-bar-sector8');
@@ -6900,7 +6909,7 @@
           activeArenaImpl = arenaOf(kind);
           applyTimeOfDay(state.timeMode);
           if (arenaSystem) {
-            if (activeArenaImpl === stageArena) stageArena.buildArena({ arenaGroup, physicsWorld });
+            if (activeArenaImpl === stageArena) stageArena.buildArena({ arenaGroup, physicsWorld, layout: window.ApexStages.current().map });
             else if (activeArenaImpl === sector8Arena) sector8Arena.buildArena({ arenaGroup, physicsWorld });
             else urbanArena.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
             mmMetrics.dirty = true;
@@ -7219,19 +7228,18 @@
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
-        postFX.setSize(window.innerWidth, window.innerHeight);
+        fitRenderScale();
       });
 
       const gachaStageEl = document.getElementById('screen-gacha');
       let prevTime = performance.now();
       let lastRenderTs = 0;
       let shadowTick = 0;
-      let mobFpsAcc = 0, mobFpsFrames = 0;
       // PC 자동 품질: 전투 중 45fps 미만이 이어지면 한 단계씩 낮춘다 (직접 품질을 고르면 끔)
       let gfxManual = localStorage.getItem('apex_gfx_manual') === '1';
       let pcFpsAcc = -3, pcFpsFrames = 0, pcFpsLast = 0;
       function autoTunePcQuality() {
-        if (isMobileDevice || gfxManual || gfxQuality === 'fast') return;
+        if (isMobileDevice || gfxManual || gfxQuality === 'fast' || !renderScale.atFloor) return; // 해상도를 먼저 낮추고, 그래도 모자랄 때만
         // 게임용 dt 는 0.05초로 잘리므로 실제 시간으로 잰다. 1초 넘는 공백(일시정지, 탭 전환)은 세지 않는다
         const t = performance.now(), gap = (t - pcFpsLast) / 1000;
         pcFpsLast = t;
@@ -7278,6 +7286,7 @@
       function animate(now) {
         requestAnimationFrame(animate);
         if (document.hidden) { prevTime = now; return; }
+        if (!renderScale.tick(now)) return;
 
         // Skip 3D WebGL rendering completely when covered by opaque UI
         if (
@@ -7371,25 +7380,7 @@
           postFX.render(scene, camera);
 
           autoTunePcQuality();
-          // Mobile auto-scaler: keep locked 60fps even on older phones
-          if (isMobileDevice) {
-            mobFpsAcc += dt;
-            mobFpsFrames++;
-            if (mobFpsAcc >= 1.5) {
-              const fps = mobFpsFrames / mobFpsAcc;
-              if (fps < 48 && mobileDpr > 0.78) {
-                mobileDpr = 0.78;
-                renderer.setPixelRatio(mobileDpr);
-                postFX.setSize(window.innerWidth, window.innerHeight);
-              } else if (fps >= 57 && mobileDpr < 1.0) {
-                mobileDpr = 1.0;
-                renderer.setPixelRatio(mobileDpr);
-                postFX.setSize(window.innerWidth, window.innerHeight);
-              }
-              mobFpsAcc = 0;
-              mobFpsFrames = 0;
-            }
-          }
+          renderScale.sample(now);
           return;
         }
 

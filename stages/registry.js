@@ -1,0 +1,20 @@
+/* =========================================================================
+   STAGES — 스테이지 목록
+   - 스테이지 하나 = stages/stage-NN.js 파일 하나. 파일 안에서 ApexStages.add({...}) 로 등록한다.
+   - 새 스테이지: stage-01.js 를 복사해 값을 바꾸고, index.html 에 <script> 한 줄을 더한 뒤 node tools/check-stages.mjs 로 검사한다.
+   - 쓸 수 있는 값: 방 테마는 dungeon-map.js 의 THEMES, 적은 stage-run.js 의 FOES, 보스 공격은 boss-fight.js 의 PATTERNS.
+   ========================================================================= */
+(() => {
+  'use strict';
+  const list = []; let current = null;
+  window.ApexStages = {
+    add(def) {
+      if (list.some(s => s.no === def.no)) throw new Error(`스테이지 번호 ${def.no} 이(가) 겹칩니다`);
+      list.push(def); list.sort((a, b) => a.no - b.no); current = list[0]; return def;
+    },
+    list: () => list.slice(),
+    get: no => list.find(s => s.no === no) || null,
+    current: () => current,
+    select(no) { const s = list.find(q => q.no === no); if (s) current = s; return current; }
+  };
+})();

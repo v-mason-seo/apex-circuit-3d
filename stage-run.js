@@ -2,24 +2,18 @@
    STAGE RUN — 스테이지 한 판의 진행
    - 방 전투(문 잠금 → 웨이브 → 개방), 레벨·경험치·치명타, 총기 가방, 보스, 미니맵·전체 지도
    - 맵은 dungeon-map.js 가 만들고, 여기서는 arena() 로 받아 쓴다. 다른 모드에서는 active 가 false 라 아무 일도 하지 않는다.
-   - 밸런스 숫자는 아래 STAGE 와 LEVEL 에 모아 두었다.
+   - 스테이지마다 다른 값(맵·적·보스)은 stages/stage-NN.js 에, 모든 스테이지에 공통인 성장 수치는 아래 LEVEL 에 있다.
    ========================================================================= */
 (() => {
   'use strict';
-  const STAGE = {
-    no: 1, name: '점령당한 연구동', bag: 2, // bag: 들고 다닐 수 있는 총 수
-    enemies: depth => 6 + Math.round(depth * 1.4), waveSize: 8, hpPerDepth: 0.14,
-    dropRate: 0.1, clearGun: 0.45,
-    boss: { name: '연구동의 폭군 바알', hp: 23000, scale: 2.05 }
-  };
   const LEVEL = { hp: 12, heal: 40, critBase: 0.05, crit: 0.03, critMax: 0.6, multBase: 1.8, mult: 0.06, need: lv => 45 + (lv - 1) * 32 };
-  // 적 종류: [역할, 경험치, 처음 나오는 깊이, 비중]. 역할은 fps-system 의 ROLE_STATS 와 맞춘다
-  const FOES = { imp: ['assault', 12, 1, 4], marauder: ['assault', 12, 1, 3], skull: ['rusher', 8, 1, 3], psycho: ['rusher', 13, 1, 2], bomber: ['rusher', 12, 2, 1], sniper: ['sniper', 16, 3, 1.2], pinky: ['rusher', 22, 3, 1.2], gazer: ['assault', 20, 3, 1.2], brute: ['heavy', 26, 4, 0.9], mancubus: ['heavy', 28, 4, 0.8] };
+  // 적 종류: [역할, 경험치]. 역할은 fps-system 의 ROLE_STATS 와 맞춘다. 언제 얼마나 나올지는 스테이지 파일이 정한다
+  const FOES = { imp: ['assault', 12], marauder: ['assault', 12], skull: ['rusher', 8], psycho: ['rusher', 13], bomber: ['rusher', 12], sniper: ['sniper', 16], pinky: ['rusher', 22], gazer: ['assault', 20], brute: ['heavy', 26], mancubus: ['heavy', 28] };
   const HEAVY = new Set(['brute', 'mancubus', 'pinky', 'gazer']);
-  const ORB = { fan: { color: 0xff5a14, core: 0xffe9a0, speed: 23, r: 0.44, dmg: 13 }, spiral: { color: 0xd040ff, core: 0xffe0ff, speed: 11, r: 0.36, dmg: 9 } };
 
   function createStageRun(ctx) {
     const { fps, enemies, enemyAI, loot, catalog, worldBots, scene } = ctx, { GRADES, BY_ID, rollGun, gunName, copyGun } = window.ApexWeaponSkills;
+    let STAGE = window.ApexStages.current();
     const S = { active: false, over: false, level: 1, xp: 0, bag: [], cur: 0, rooms: [], fight: null, seen: new Set(), trail: [], boss: null, time: 0, panel: false, view: 'map', zone: null, gunsFound: 0, crits: 0 };
     const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)], $ = id => document.getElementById(id), arena = () => ctx.arena();
     const isStage = () => !!(arena() && arena().isStage);
@@ -68,12 +62,12 @@
     /* ------------------------------ 방 전투 ------------------------------ */
     function planRoom(rm) {
       const st = { state: 'idle', waves: [], total: 0, killed: 0 }; if (rm.kind !== 'combat' && rm.kind !== 'elite') { st.state = 'clear'; return st; }
-      const names = Object.keys(FOES).filter(k => FOES[k][2] <= rm.depth), sum = names.reduce((a, k) => a + FOES[k][3], 0), list = []; let heavy = 0; const cap = rm.depth >= 5 ? 3 : 2;
-      const n = STAGE.enemies(rm.depth) - (rm.kind === 'elite' ? 2 : 0);
-      while (list.length < n) { let r = Math.random() * sum, k = names[0]; for (const q of names) { r -= FOES[q][3]; if (r <= 0) { k = q; break; } } if (HEAVY.has(k)) { if (heavy >= cap) continue; heavy++; } list.push({ kind: k }); }
+      const F = STAGE.foes, names = Object.keys(F.pool).filter(k => F.pool[k].from <= rm.depth), sum = names.reduce((a, k) => a + F.pool[k].weight, 0), list = []; let heavy = 0; const cap = rm.depth >= 5 ? 3 : 2;
+      const n = F.base + Math.round(rm.depth * F.perDepth) - (rm.kind === 'elite' ? 2 : 0);
+      while (list.length < n) { let r = Math.random() * sum, k = names[0]; for (const q of names) { r -= F.pool[q].weight; if (r <= 0) { k = q; break; } } if (HEAVY.has(k)) { if (heavy >= cap && names.some(q => !HEAVY.has(q))) continue; heavy++; } list.push({ kind: k }); }
       list.sort((a, b) => HEAVY.has(a.kind) - HEAVY.has(b.kind)); // 강한 적은 뒤 웨이브로
-      const half = Math.min(STAGE.waveSize, Math.ceil(n / 2)); st.waves = [list.slice(0, half), list.slice(half)].filter(w => w.length);
-      if (rm.kind === 'elite') st.waves[st.waves.length - 1].push({ kind: 'baron', elite: true });
+      const half = Math.min(F.waveSize, Math.ceil(n / 2)); st.waves = [list.slice(0, half), list.slice(half)].filter(w => w.length);
+      if (rm.kind === 'elite') st.waves[st.waves.length - 1].push({ kind: F.elite.kind, elite: true });
       st.total = st.waves.reduce((a, w) => a + w.length, 0); return st;
     }
     function spotsIn(rm, n, minPlayer = 9) {
@@ -82,8 +76,8 @@
     }
     function spawnFoes(rm, list, summoned = false) {
       const spots = spotsIn(rm, list.length); list.forEach((f, i) => {
-        const p = spots[i] || rm.free[0], role = f.elite ? 'heavy' : FOES[f.kind][0], base = ctx.roles[role].hp, hp = f.elite ? 900 : Math.round(base * (1 + STAGE.hpPerDepth * (rm.depth - 1)));
-        worldBots.push({ id: worldBots.length, x: p.x, y: 0, z: p.z, role, kind: f.kind, roomId: rm.id, hp, maxHp: hp, alive: true, stunTimer: 0, garrisonIdx: -1, boundSlot: null, isHvt: !!f.elite, label: f.elite ? '★ 정예 지옥 남작' : null, summoned });
+        const p = spots[i] || rm.free[0], role = f.elite ? 'heavy' : FOES[f.kind][0], base = ctx.roles[role].hp, hp = f.elite ? STAGE.foes.elite.hp : Math.round(base * (1 + STAGE.foes.hpPerDepth * (rm.depth - 1)));
+        worldBots.push({ id: worldBots.length, x: p.x, y: 0, z: p.z, role, kind: f.kind, roomId: rm.id, hp, maxHp: hp, alive: true, stunTimer: 0, garrisonIdx: -1, boundSlot: null, isHvt: !!f.elite, label: f.elite ? STAGE.foes.elite.label : null, summoned });
         ctx.ring(new THREE.Vector3(p.x, 0.15, p.z), f.elite ? 0xffc815 : 0xff3b1f, 7); ctx.boom(new THREE.Vector3(p.x, 1, p.z), 1.6, 0xff4a1a);
       }); ctx.sound('spawn');
     }
@@ -106,81 +100,18 @@
       st.state = 'clear'; S.fight = null; arena().lockRoom(rm.id, false); arena().markRoom(rm.id); ctx.sound('unlock'); worldBots.length = 0;
       const left = S.rooms.filter(r => r.state !== 'clear').length; placeLabel(); const near = spotsIn(rm, 2, 2.5).sort((a, b) => Math.hypot(a.x - fps.pos.x, a.z - fps.pos.z) - Math.hypot(b.x - fps.pos.x, b.z - fps.pos.z));
       if (near[0]) ctx.supply(near[0].x, near[0].z);
-      if (near[1] && rm.kind !== 'elite' && Math.random() < STAGE.clearGun) loot.spawn(new THREE.Vector3(near[1].x, 1, near[1].z), { gun: rollGun(rm.depth >= 4 && Math.random() < 0.5 ? 1 : 0) });
-      gainXp(10 + rm.depth * 3); ctx.callout('구역 확보', rm.name, left ? '문이 열렸습니다. 보스가 있는 제어실을 찾으세요' : '모든 구역을 확보했습니다', 'clear');
+      if (near[1] && rm.kind !== 'elite' && Math.random() < STAGE.loot.clearGun) loot.spawn(new THREE.Vector3(near[1].x, 1, near[1].z), { gun: rollGun(rm.depth >= 4 && Math.random() < 0.5 ? 1 : 0) });
+      gainXp(10 + rm.depth * 3); ctx.callout('구역 확보', rm.name, left ? STAGE.boss.find : '모든 구역을 확보했습니다', 'clear');
     }
 
-    /* ------------------------------ 보스 ------------------------------ */
-    const B = { waves: [], marks: [] }, flat = (g, c, o) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
-    const discGeo = new THREE.CircleGeometry(1, 28), rimGeo = new THREE.RingGeometry(0.9, 1, 36), waveGeo = new THREE.RingGeometry(0.955, 1, 64), laneGeo = new THREE.PlaneGeometry(1, 1);
-    const wipe = m => { scene.remove(m); m.material.dispose(); };
-    function clearHazards() { B.waves.splice(0).forEach(w => wipe(w.m)); B.marks.splice(0).forEach(k => { wipe(k.disc); wipe(k.rim); }); if (B.lane) { wipe(B.lane); B.lane = null; } }
+    /* ------------------------------ 보스 (공격과 진행은 boss-fight.js) ------------------------------ */
+    const fight = window.ApexBossFight.createBossFight(ctx, { isOver: () => S.over, spawnFoes }), { B, clearHazards, stepHazards } = fight, bossStep = fight.step;
     function beginBoss(rm) {
-      const e = ctx.spawnBoss({ name: STAGE.boss.name, hp: STAGE.boss.hp, scale: STAGE.boss.scale, x: rm.cx, z: rm.cz, roomId: rm.id }); S.boss = e; clearHazards();
-      Object.assign(B, { e, rm, phase: 1, cd: 0.6, act: 'intro', t: 0, n: 0, last: '', inv: 2.4, talk: 0 }); e.root.rotation.y = Math.atan2(fps.pos.x - rm.cx, fps.pos.z - rm.cz);
-      ctx.callout(`STAGE ${STAGE.no} BOSS`, STAGE.boss.name, '기둥 뒤로 숨고, 바닥의 충격파는 점프로 넘으세요', 'warn'); ctx.sound('roar'); fps.camShake = 0.3; syncHud();
+      S.boss = fight.start(rm, STAGE.boss); ctx.callout(`STAGE ${STAGE.no} BOSS`, STAGE.boss.name, STAGE.boss.hint, 'warn'); syncHud();
     }
-    const begin = a => { B.act = a; B.t = 0; B.n = 0; B.hit = false; if (a !== 'intro') B.last = a; };
-    function aimYaw(e, dt, k = 5) { const w = Math.atan2(fps.pos.x - e.pos.x, fps.pos.z - e.pos.z); let d = w - e.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); e.root.rotation.y += d * Math.min(1, dt * k); return w; }
-    function shoot(e, yaw, o, y = 2.9) { // 플레이어 높이로 내려오는 탄
-      const from = new THREE.Vector3(e.pos.x + Math.sin(yaw) * 1.5, y, e.pos.z + Math.cos(yaw) * 1.5), d = Math.max(4, Math.hypot(fps.pos.x - from.x, fps.pos.z - from.z)); enemyAI.spawnOrb(from, new THREE.Vector3(Math.sin(yaw), (fps.pos.y - 0.3 - y) / d, Math.cos(yaw)).normalize(), o, e.pos.clone());
-    }
-    function mark(x, z, r, delay, dmg) { const disc = flat(discGeo, 0xff3010, 0.3), rim = flat(rimGeo, 0xffb030, 0.9); [disc, rim].forEach((m, i) => { m.position.set(x, 0.06 + i * 0.01, z); m.scale.setScalar(i ? r : 0.01); }); B.marks.push({ disc, rim, x, z, r, t: 0, delay, dmg }); }
-    function wave(x, z, dmg, speed = 15) { const m = flat(waveGeo, 0xff7a1a, 0.95); m.position.set(x, 0.12, z); B.waves.push({ m, x, z, r: 1.5, speed, dmg, hit: false }); }
-    const hurt = (n, from) => ctx.hurtPlayer(n, from), distTo = (x, z) => Math.hypot(fps.pos.x - x, fps.pos.z - z);
-
-    function stepHazards(dt) {
-      for (let i = B.waves.length - 1; i >= 0; i--) {
-        const w = B.waves[i]; w.r += w.speed * dt; w.m.scale.setScalar(w.r); w.m.material.opacity = Math.max(0.15, 0.95 - w.r / 34);
-        if (!w.hit && Math.abs(distTo(w.x, w.z) - w.r) < 0.75) { if (fps.pos.y - fps.eyeHeight < 0.55) { w.hit = true; hurt(w.dmg, new THREE.Vector3(w.x, 1, w.z)); } }
-        if (w.r > 30) { wipe(w.m); B.waves.splice(i, 1); }
-      }
-      for (let i = B.marks.length - 1; i >= 0; i--) {
-        const k = B.marks[i]; k.t += dt; k.disc.scale.setScalar(Math.max(0.01, k.r * Math.min(1, k.t / k.delay))); if (k.t < k.delay) continue;
-        ctx.boom(new THREE.Vector3(k.x, 0.8, k.z), k.r, 0xff5a1a); if (distTo(k.x, k.z) < k.r && fps.pos.y - fps.eyeHeight < 2) hurt(k.dmg, new THREE.Vector3(k.x, 1, k.z)); wipe(k.disc); wipe(k.rim); B.marks.splice(i, 1);
-      }
-    }
-    function nextAct(dist) {
-      const pool = ['fan', 'fan']; if (dist < 18) pool.push('slam', 'slam'); if (dist > 7) pool.push('charge', 'charge'); if (B.phase >= 2) pool.push('rain', 'rain'); if (B.phase >= 3) pool.push('spiral', 'spiral');
-      const list = pool.filter(a => a !== B.last); return pick(list.length ? list : pool);
-    }
-    // enemy-ai 의 step 과 같은 모양의 자세 정보를 돌려준다
-    function bossStep(e, dt) {
-      const out = { speed: 0, aiming: true, attack: 0, charge: false }, dist = distTo(e.pos.x, e.pos.z); if (S.over || !fps.active) return out;
-      if (e.fx) { e.fx.frozen = 0; e.fx.stun = 0; } e.stunTimer = 0; e.knockVel.set(0, 0, 0); if (B.inv > 0) B.inv -= dt;
-      const hpP = e.hp / e.maxHp, want = hpP < 0.34 ? 3 : (hpP < 0.67 ? 2 : 1);
-      if (want > B.phase) {
-        B.phase = want; B.inv = 1.6; begin('intro'); if (B.lane) { wipe(B.lane); B.lane = null; } ctx.sound('roar'); fps.camShake = 0.3; wave(e.pos.x, e.pos.z, 14, 13);
-        spawnFoes(B.rm, want === 2 ? [{ kind: 'imp' }, { kind: 'skull' }, { kind: 'skull' }] : [{ kind: 'imp' }, { kind: 'imp' }, { kind: 'skull' }, { kind: 'psycho' }], true);
-        ctx.callout(`${want}페이즈`, want === 2 ? '바알이 분노합니다' : '바알이 폭주합니다', want === 2 ? '붉은 원에서 벗어나세요' : '마지막 공세입니다', 'warn'); ctx.supply(...(({ x, z }) => [x, z])(pick(B.rm.free)));
-      }
-      B.t += dt; const fast = 1 + (B.phase - 1) * 0.12, t = B.t * fast, A = arena();
-      const go = (dx, dz, sp) => { e.pos.x += dx * sp * dt; e.pos.z += dz * sp * dt; const p = new THREE.Vector3(e.pos.x, 1.72, e.pos.z), hit = A.resolveCircleCollision(p, 1.5, false).hitWall; const r = B.rm; e.pos.x = Math.max(r.x0 + 1.6, Math.min(r.x1 - 1.6, p.x)); e.pos.z = Math.max(r.z0 + 1.6, Math.min(r.z1 - 1.6, p.z)); return hit; };
-      switch (B.act) {
-        case 'intro': aimYaw(e, dt); out.attack = 0.42; if (B.t > (B.phase === 1 ? 2 : 1.3)) { begin(null); B.cd = 0.5; } break;
-        case 'fan': { // 부채꼴 화염탄
-          const yaw = aimYaw(e, dt, 6), n = B.phase, k = t - 0.55; out.attack = k < 0 ? t / 0.55 * 0.44 : 0.5 + (k % 0.45) * 0.9;
-          if (k > B.n * 0.45 && B.n < n) { const m = 4 + B.phase; for (let i = 0; i < m; i++) shoot(e, yaw + (i - (m - 1) / 2) * 0.17 + (B.n % 2 ? 0.085 : 0), ORB.fan); B.n++; ctx.sound('orb', dist); } if (k > n * 0.45 + 0.3) begin(null); break;
-        }
-        case 'slam': aimYaw(e, dt, 3); out.attack = t < 0.95 ? t / 0.95 * 0.44 : Math.min(1, 0.5 + (t - 0.95)); // 충격파: 점프로 피한다
-          if (B.n === 0) { B.n = 1; mark(e.pos.x, e.pos.z, 4.6, 0.95 / fast, 22); } if (t > 0.95 && B.n === 1) { B.n = 2; wave(e.pos.x, e.pos.z, 16); fps.camShake = Math.min(0.3, fps.camShake + 0.2); } if (B.phase >= 2 && t > 1.45 && B.n === 2) { B.n = 3; wave(e.pos.x, e.pos.z, 16); } if (t > 1.8) begin(null); break;
-        case 'charge': // 돌진: 바닥에 길을 먼저 보여 준다
-          if (t < 0.8) { const y = aimYaw(e, dt, t < 0.55 ? 8 : 0); if (!B.lane) B.lane = flat(laneGeo, 0xff3010, 0.35); const yaw = t < 0.55 ? y : e.root.rotation.y; B.lane.scale.set(3, 20, 1); B.lane.rotation.set(-Math.PI / 2, 0, yaw); B.lane.position.set(e.pos.x + Math.sin(e.root.rotation.y) * 10, 0.07, e.pos.z + Math.cos(e.root.rotation.y) * 10); B.lane.rotation.z = e.root.rotation.y; out.attack = 0.4; B.dx = Math.sin(e.root.rotation.y); B.dz = Math.cos(e.root.rotation.y); break; }
-          if (B.lane) { wipe(B.lane); B.lane = null; ctx.sound('charge', dist); }
-          if (t < 1.85 && !B.stop) { out.charge = true; out.speed = 20; const hit = go(B.dx, B.dz, 20 * fast); if (!B.hit && dist < 2.7 && fps.pos.y - fps.eyeHeight < 3) { B.hit = true; hurt(24, e.pos); } if (hit && t > 0.95) { B.stop = true; B.t = 1.85 / fast; fps.camShake = Math.min(0.3, fps.camShake + 0.2); } break; }
-          if (t > 2.75) { B.stop = false; begin(null); } break; // 멈춘 뒤 잠깐이 반격 기회
-        case 'rain': aimYaw(e, dt); out.attack = 0.42; if (B.n === 0 || (B.n < B.phase && t > B.n * 0.9)) { B.n++; mark(fps.pos.x, fps.pos.z, 3, 1.15, 18); for (let i = 0; i < 3 + B.phase; i++) { const f = pick(B.rm.free); mark(f.x, f.z, 3, 1.15 + i * 0.08, 18); } } if (t > B.phase * 0.9 + 0.5) begin(null); break;
-        case 'spiral': e.root.rotation.y += dt * 2.6; out.attack = 0.5; if (t > 0.5 && t - 0.5 > B.n * 0.13 && B.n < 20) { B.n++; for (let i = 0; i < 3; i++) shoot(e, e.root.rotation.y + i * 2.094, ORB.spiral, 1.5); if (B.n % 3 === 0) ctx.sound('orb', dist); } if (t > 3.4) begin(null); break;
-        case 'melee': aimYaw(e, dt, 7); out.attack = Math.min(1, t / 0.9); if (t > 0.45 && !B.hit) { B.hit = true; ctx.sound('slash', dist); if (dist < 4.6 && fps.pos.y - fps.eyeHeight < 2.6) hurt(18, e.pos); } if (t > 0.95) begin(null); break;
-        default: { // 다음 공격까지 다가온다
-          const yaw = aimYaw(e, dt); B.cd -= dt; if (dist > 5) { go(Math.sin(yaw), Math.cos(yaw), 4.6 * fast); out.speed = 4.6 * fast; }
-          if (dist < 3.8 && B.cd < 0.6) { begin('melee'); B.cd = 0.8; } else if (B.cd <= 0) { B.stop = false; begin(nextAct(dist)); B.cd = rnd(0.7, 1.2) / fast; }
-        }
-      }
-      return out;
-    }
+    function warm() { fight.warm(new THREE.Vector3(fps.pos.x, -40, fps.pos.z)); if (window.ApexDemonRig) { window.ApexDemonRig.warm(STAGE.boss.model); window.ApexDemonRig.warm(STAGE.foes.elite.kind); } }
     function bossDown() {
-      S.over = true; clearHazards(); enemyAI.clear(); fps.dashInvuln = 9; gainXp(150); ctx.sound('roar'); ctx.callout('보스 처치', `${STAGE.boss.name} 격파!`, '연구동을 되찾았습니다', 'clear');
+      S.over = true; clearHazards(); enemyAI.clear(); fps.dashInvuln = 9; gainXp(150); ctx.sound('roar'); ctx.callout('보스 처치', `${STAGE.boss.name} 격파!`, STAGE.boss.defeat, 'clear');
       enemies.forEach(e => { if (e.alive && !e.isBoss) ctx.killEnemy(e); }); const p = S.boss.pos.clone(); [0, 260, 520, 800].forEach(ms => setTimeout(() => { if (S.active) ctx.boom(new THREE.Vector3(p.x + rnd(-2, 2), 1 + Math.random() * 3, p.z + rnd(-2, 2)), 4, 0xff7a1a); }, ms));
       const run = S.runId; setTimeout(() => { if (S.active && S.runId === run) ctx.win(); }, 1900); syncHud();
     }
@@ -193,10 +124,10 @@
     }
     let runs = 0;
     function start() {
-      const A = arena(); Object.assign(S, { active: true, over: false, runId: ++runs, level: 1, xp: 0, bag: [], cur: 0, fight: null, seen: new Set(), trail: [], boss: null, panel: false, zone: null, gunsFound: 0, crits: 0, left: new Set(), rooms: A.getRooms().map(planRoom) }); clearHazards();
+      STAGE = window.ApexStages.current(); const A = arena(); Object.assign(S, { active: true, over: false, runId: ++runs, level: 1, xp: 0, bag: [], cur: 0, fight: null, seen: new Set(), trail: [], boss: null, panel: false, zone: null, gunsFound: 0, crits: 0, left: new Set(), rooms: A.getRooms().map(planRoom) }); clearHazards();
       applyLevel(); fps.hp = fps.maxHp; const g = { grade: 0, skills: [pick(['ricochet', 'explosive', 'fire', 'shock'])], parts: { muzzle: null, optic: null, underbarrel: null, stock: null, mag: null } }; S.bag = [{ wId: 0, gun: g, mag: null }]; select(0, true);
       document.body.classList.add('stage-mode'); label(true); see(A.getRooms()[0]); syncHud();
-      setTimeout(() => { if (S.active && !S.fight) ctx.callout(`STAGE ${STAGE.no}`, STAGE.name, '방을 돌파해 보스를 찾아 처치하세요', ''); }, 1500);
+      setTimeout(() => { if (S.active && !S.fight) ctx.callout(`STAGE ${STAGE.no}`, STAGE.name, STAGE.goal, ''); }, 1500);
     }
     function stop() { if (!S.active && !document.body.classList.contains('stage-mode')) return; S.active = false; clearHazards(); closePanel(); fps.critChance = 0; document.body.classList.remove('stage-mode'); label(false); }
     function label(on) { [['btn-open-armory', '가방 [B]', '상점 [B]'], ['btn-pause-armory', '가방 [B]', '무기고 상점 [B]'], ['mfps-shop', '가방', '상점'], ['pause-key-b', '가방 · 캐릭터 (지도는 M)', '전술 무기고 상점']].forEach(([id, a, b]) => { const e = $(id); if (e) e.textContent = on ? a : b; }); }
@@ -279,7 +210,7 @@
     window.addEventListener('resize', () => { if (S.panel) drawPanel(); });
 
     const metrics = () => ({ isStage: S.active, stageNo: STAGE.no, stageName: STAGE.name, bossName: STAGE.boss.name, level: S.level, guns: S.gunsFound, crits: S.crits, clearedRooms: S.active ? arena().getRooms().filter(r => S.seen.has(r.id)).length : 0, totalRooms: S.active ? arena().getRooms().length : 0, bossSeen: !!S.boss });
-    return { S, STAGE, LEVEL, B, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
+    return { S, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
   }
-  window.ApexStageRun = { createStageRun, STAGE, LEVEL };
+  window.ApexStageRun = { createStageRun, FOES, LEVEL };
 })();
