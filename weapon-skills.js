@@ -7,7 +7,7 @@
    ========================================================================= */
 (() => {
   'use strict';
-  const TEST_MODE = true;
+  const TEST_MODE = false;
 
   // hex 는 화면 보정 뒤에 css 색과 비슷해 보이도록 더 진하게 잡은 값
   const GRADES = [
