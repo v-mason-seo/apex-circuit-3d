@@ -422,6 +422,7 @@
         title.textContent = isWin ? 'STAGE CLEAR' : 'WASTED';
         if (subtitle) subtitle.textContent = isWin ? `${met.bossName} 격파 — 다시 도전하면 건물 구조가 새로 바뀝니다` : (met.bossSeen ? `${met.bossName}에게 쓰러졌습니다 — 충격파는 점프로 피할 수 있습니다` : '보스에게 닿지 못했습니다 — 다음 건물은 구조가 다릅니다');
       }
+      offerNext(isWin && isStage, met.stageNo || 0);
       if (rankLetter) rankLetter.textContent = grade;
       rank.textContent = isS8
         ? `SECTOR-8 LABYRINTH · CLEAR ${met.clearedRooms || 0}/8 ROOMS`
@@ -444,6 +445,16 @@
       `;
       ov.classList.add('open');
     }
+
+    // 지프 스테이지(ride-run.js)의 결과를 같은 화면에 보여 준다
+    function showReport({ win, grade, stage, sub, line, stats, title, eyebrow }) {
+      const $ = id => document.getElementById(id), ov = $('match-result-overlay'); ov.classList.remove('is-victory', 'is-wasted'); ov.classList.add(win ? 'is-victory' : 'is-wasted');
+      $('mr-eyebrow').textContent = eyebrow || (win ? `STAGE ${stage.no} · ${stage.name}` : `STAGE ${stage.no} · 작전 실패`); $('mr-title').textContent = title || (win ? 'STAGE CLEAR' : 'WASTED'); $('mr-title').style.color = win ? '#facc15' : '#ef4444';
+      $('mr-subtitle').textContent = sub; $('mr-rank-letter').textContent = grade; $('mr-rank').textContent = line; $('mr-stats').innerHTML = stats.map(([k, v], i) => `<div class="${win && i === stats.length - 1 ? 'highlight' : ''}"><span>${k}</span><b>${v}</b></div>`).join('');
+      offerNext(win, stage.no); ov.classList.add('open');
+    }
+    // 클리어했고 다음 스테이지가 있을 때만 버튼을 보인다
+    function offerNext(win, no) { const b = document.getElementById('btn-mr-next'); if (b) b.hidden = !(win && window.ApexStages.list().some(s => s.no > no)); }
 
     function endMatch(outcome) {
       if (director.matchState !== 'playing') return;
@@ -776,7 +787,8 @@
 
     return {
       director,
-      startMatch,
+      startMatch, showReport,
+      updateBgm: dt => updateCombatBgm(dt, true),
       stopMatch,
       endMatch,
       registerKill,

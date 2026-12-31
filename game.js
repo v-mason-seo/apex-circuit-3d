@@ -147,7 +147,8 @@
       dirLight.shadow.mapSize.set(shadowRes, shadowRes);
       dirLight.shadow.camera.near = 20;
       dirLight.shadow.camera.far = 680;
-      const dCam = 98;
+      let dCam = 98; // 그림자를 그리는 범위(반폭 m)
+      function setShadowSpan(v) { if (dCam === v) return; dCam = v; const c = dirLight.shadow.camera; c.left = c.bottom = -v; c.right = c.top = v; c.updateProjectionMatrix(); }
       dirLight.shadow.camera.left = -dCam;
       dirLight.shadow.camera.right = dCam;
       dirLight.shadow.camera.top = dCam;
@@ -166,7 +167,7 @@
         const texel = (dCam * 2) / shadowRes;
         const sx = Math.round(tx / texel) * texel;
         const sz = Math.round(tz / texel) * texel;
-        const off = state.timeMode === 'day'
+        const off = state.timeMode === 'day' || postFX.look
           ? _sunOffsetDay
           : (state.timeMode === 'sunset' ? _sunOffsetDusk : _sunOffsetNight);
         dirLight.target.position.set(sx, ty, sz);
@@ -1746,7 +1747,10 @@
       const urbanArena = window.ApexArena.createArenaSystem();
       const sector8Arena = window.ApexSector8 ? window.ApexSector8.createSector8System() : null;
       const stageArena = window.ApexDungeon ? window.ApexDungeon.createDungeonSystem() : null;
-      const arenaOf = kind => (kind === 'stage' && stageArena) || (kind === 'sector8' && sector8Arena) || urbanArena;
+      const rideArena = window.ApexRideMap.createRideMap(); // 지프 스테이지(type: 'ride')
+      const raceArena = window.ApexRaceTrack.createRaceTrack(); // 레이싱 스테이지(type: 'race')
+      const vehicleArenas = { ride: rideArena, race: raceArena }, isVehicleArena = a => a === rideArena || a === raceArena;
+      const arenaOf = kind => (kind === 'stage' && vehicleArenas[window.ApexStages.current().type]) || (kind === 'stage' && stageArena) || (kind === 'sector8' && sector8Arena) || urbanArena;
       let activeArenaImpl = arenaOf('stage'); // 기본 모드는 스테이지
       arenaSystem = new Proxy({}, {
         get(_, prop) {
@@ -1845,6 +1849,16 @@
         showToast
       });
       fpsSystem.setDirector(combatDirector);
+      const rideRun = window.ApexRideRun.createRideRun({
+        scene, camera, container: document.getElementById('canvas-container'), map: rideArena, fps: fpsSystem.fps,
+        makeRig: fpsSystem.makeRigOf, hasRig: fpsSystem.hasRigOf, heroId: () => fpsSystem.heroes.hero.id, pixelRatio: () => renderer.getPixelRatio(),
+        sound: { sfx: fpsSystem.sfx, fx: fpsSystem.playFxSound, at: fpsSystem.heardAt, audio: () => { initAudio(); return audio.ctx; }, on: () => state.soundOn },
+        award: pts => { player.points += pts; syncEconomyUI(); saveProfile(); },
+        onEnd: r => { combatDirector.director.matchState = r.win ? 'victory' : 'wasted'; setTimeout(() => { if (rideRun.active && rideRun.S.result) combatDirector.showReport(r); }, 500); }
+      });
+      const raceLook = window.ApexRaceLook.createLook(), raceRun = window.ApexRaceRun.createRaceRun({ scene, camera, map: raceArena, award: pts => { player.points += pts; syncEconomyUI(); saveProfile(); }, onEnd: r => { combatDirector.director.matchState = r.win ? 'victory' : 'wasted'; combatDirector.showReport(r); }, sound: { sfx: fpsSystem.sfx, fx: fpsSystem.playFxSound, audio: () => { initAudio(); return audio.ctx; }, on: () => state.soundOn } });
+      let ride = rideRun; // 지금 맡은 차량 스테이지. 지프와 레이싱이 같은 규격이라 아래에서는 구분하지 않는다
+      window.ApexRideRun.current = rideRun; window.ApexRaceRun.current = raceRun; // 콘솔과 자동 점검에서 상태를 볼 때 쓴다
       registerSharedMats({ extra: carSystemHD.sharedExtraMats });
 
       function disposeObjectTree(root) {
@@ -3584,6 +3598,7 @@
         // Match Result Overlay Quick Shortcuts: [R] Retry / [ESC] Title!
         const mrOv = document.getElementById('match-result-overlay');
         if (mrOv && mrOv.classList.contains('open')) {
+          if (code === 'KeyN' && !e.repeat && !document.getElementById('btn-mr-next').hidden) { e.preventDefault(); nextStage(); return; }
           if (code === 'KeyR' && !e.repeat) {
             e.preventDefault();
             if (fpsSystem && fpsSystem.fps.active) fpsSystem.exitFPS();
@@ -3600,6 +3615,10 @@
         }
 
         if (gameScreen === 'char') { if (!e.repeat && charSelect.key(code)) e.preventDefault(); return; }
+        if (ride.active) {
+          if (ride.paused && code === 'KeyR' && !e.repeat) { e.preventDefault(); setGameScreen('race'); return; }
+          if (ride.key(e)) e.preventDefault(); return;
+        }
 
         if (code === 'Escape') {
           if (gameScreen === 'race' && fpsSystem && fpsSystem.fps.active) {
@@ -4208,8 +4227,18 @@
           postFX.duskFactor = 0.15; postFX.exposure = 1.0;
           postFX.bloomStrength = gfxQuality === 'ultra' ? 0.3 : 0.2;
         }
+        if (activeArenaImpl === rideArena && gameScreen !== 'car') { // 먼지 낀 도심: 안개가 먼 건물을 가린다
+          scene.fog.color.setHex(isDay ? 0xc9c3b2 : (isSunset ? 0xd9946a : 0x1a2338)); scene.fog.density = 0.0068;
+          postFX.exposure = isDay ? 0.95 : 1.12;
+        }
         carSystemHD.headlightConeMat.opacity = (gameScreen === 'car' || isDay) ? 0.0 : (isSunset ? 0.04 : 0.11);
         syncEnvMap();
+        const snowy = activeArenaImpl === raceArena && gameScreen !== 'car' && gameScreen !== 'char'; setShadowSpan(snowy ? 58 : 98); if (!snowy && postFX.look) raceLook.release(); postFX.look = snowy ? raceLook : null; // 레이싱만 만화풍을 끈다
+        if (snowy) { // 설원은 시간대와 상관없이 맑은 낮
+          scene.fog.color.setHex(0xbfd6ec); scene.background.setHex(0xa9cdec); scene.fog.density = raceRun.fog;
+          skyObj.uniforms.uDusk.value = 0; skyObj.uniforms.uDay.value = 1; postFX.duskFactor = 0; postFX.exposure = 0.92; postFX.bloomStrength = 0.14;
+          if (envMaps.day && envMaps.day.texture) scene.environment = envMaps.day.texture;
+        }
       }
 
       function applyTimeOfDay(mode, saveLocal = false) {
@@ -4252,6 +4281,10 @@
           hemiLight.color.setHex(0xE8EEF6); hemiLight.groundColor.setHex(0x5A5148); hemiLight.intensity = 0.5;
           dirLight.color.setHex(0xFFF0D8); dirLight.intensity = 0.55;
         }
+        if (activeArenaImpl === raceArena) {
+          hemiLight.color.setHex(0xDCEBFF); hemiLight.groundColor.setHex(0x8FA3BC); hemiLight.intensity = 0.36;
+          dirLight.color.setHex(0xFFEBC8); dirLight.intensity = 0.98; headSpot.intensity = 0;
+        }
 
         if (groundMat.map) groundMat.map.dispose();
         if (groundMat.normalMap) groundMat.normalMap.dispose();
@@ -4276,7 +4309,32 @@
         onConfirm: id => { initAudio(); fpsSystem.heroes.select(id); setGameScreen('race'); }
       });
 
+      // 지금 고른 맵을 만든다
+      function buildActiveArena() {
+        if (activeArenaImpl === rideArena) { if (physicsWorld) physicsWorld.clearWorld(); rideArena.buildArena({ arenaGroup, stage: window.ApexStages.current() }); }
+        else if (activeArenaImpl === raceArena) { if (physicsWorld) physicsWorld.clearWorld(); raceArena.buildArena({ arenaGroup, stage: window.ApexStages.current() }); }
+        else if (activeArenaImpl === stageArena) stageArena.buildArena({ arenaGroup, physicsWorld, layout: window.ApexStages.current().map }); // 부를 때마다 새 지도
+        else if (activeArenaImpl === sector8Arena) sector8Arena.buildArena({ arenaGroup, physicsWorld });
+        else urbanArena.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
+        mmMetrics.dirty = true; renderer.shadowMap.needsUpdate = true;
+      }
+      // 차량 스테이지 출격. 걸어 다니는 전투(fpsSystem)는 꺼 두고 ride-run.js 나 race-run.js 가 조작과 화면을 맡는다
+      function startRide() {
+        const st = window.ApexStages.current(), dep = document.getElementById('fps-deploy-overlay');
+        applyTimeOfDay(state.timeMode); buildActiveArena(); fpsSystem.stage.stop(); fpsSystem.buildShootingTargets(); combatDirector.startMatch(); combatDirector.director.wantedLevel = 3;
+        document.getElementById('dep-eyebrow').textContent = 'TACTICAL DEPLOYMENT'; document.getElementById('dep-title').textContent = `STAGE ${st.no}`; document.getElementById('dep-sub').textContent = `${st.name} · ${st.goal}`;
+        dep.classList.add('active'); fpsSystem.playDeployCue(); setTimeout(() => dep.classList.remove('active'), 1250);
+        ride = activeArenaImpl === raceArena ? raceRun : rideRun; ride.start(st); postFX.adsZoom = 0; postFX.prewarm(scene, camera, [...ride.warmList(), arenaGroup]); prevTime = performance.now();
+      }
+      // 스테이지를 골라 바로 출격한다 (결과 화면의 다음 스테이지)
+      function nextStage() {
+        const list = window.ApexStages.list(), n = list[list.indexOf(window.ApexStages.current()) + 1]; if (!n || state.mapKind !== 'stage') return;
+        if (fpsSystem.fps.active) fpsSystem.exitFPS(); chooseMap('stage', n.no, false); setGameScreen('race');
+      }
+
       function setGameScreen(name, opts = {}) {
+        ride.stop();
+        if (name === 'char' && activeArenaImpl === raceArena && state.mapKind === 'stage') name = 'race'; // 레이싱에는 총을 든 캐릭터를 고르지 않는다
         gameScreen = name;
         state.mode = name === 'race' ? 'drive' : 'editor';
         if (name !== 'race') {
@@ -4339,17 +4397,9 @@
             if ((player.points || 0) < 60) { player.points = 60; saveProfile(); }
             const chosenKind = (mp.inRace && mp.mpMapKind) ? mp.mpMapKind : state.mapKind;
             activeArenaImpl = arenaOf(chosenKind);
+            if (isVehicleArena(activeArenaImpl)) { startRide(); updateLobbyPresenceState(); return; }
             applyTimeOfDay(state.timeMode); // 실내(스테이지)와 야외의 조명을 맞춘다
-            if (arenaSystem) {
-              if (activeArenaImpl === stageArena) {
-                stageArena.buildArena({ arenaGroup, physicsWorld, layout: window.ApexStages.current().map }); // 부를 때마다 새 지도
-              } else if (activeArenaImpl === sector8Arena) {
-                sector8Arena.buildArena({ arenaGroup, physicsWorld });
-              } else {
-                urbanArena.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
-              }
-              mmMetrics.dirty = true;
-            }
+            buildActiveArena();
             fpsSystem.selectHero(fpsSystem.heroes.hero.id); // 멀티플레이처럼 선택 화면을 거치지 않아도 마지막 캐릭터로
             fpsSystem.resetRunState();
             if (activeArenaImpl === stageArena) {
@@ -4427,7 +4477,7 @@
         sceneryGroup.visible = false;
         decoGroup.visible = false;
         groundMesh.visible = false;
-        if (arenaSystem) arenaSystem.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld, layout: window.ApexStages.current().map });
+        buildActiveArena();
         if (fpsSystem) fpsSystem.buildShootingTargets();
         updateAtmosphere();
         mmMetrics.dirty = true;
@@ -4460,7 +4510,7 @@
         if (armoryCloseBtn) armoryCloseBtn.addEventListener('click', () => { if (fpsSystem) fpsSystem.toggleArmory(); });
         window._carFireDown = false;
         window.addEventListener('mousedown', e => {
-          if (e.button === 0 && gameScreen === 'race' && (!fpsSystem || !fpsSystem.fps.active)) {
+          if (e.button === 0 && gameScreen === 'race' && !ride.active && (!fpsSystem || !fpsSystem.fps.active)) {
             if (e.target && e.target.closest && e.target.closest('button, #global-utils, #match-result-overlay')) return;
             window._carFireDown = true;
           }
@@ -4472,6 +4522,7 @@
           if (fpsSystem && fpsSystem.fps.active) fpsSystem.exitFPS();
           setGameScreen('race');
         });
+        document.getElementById('btn-mr-next').addEventListener('click', nextStage);
         const mrMenuBtn = document.getElementById('btn-mr-menu');
         if (mrMenuBtn) mrMenuBtn.addEventListener('click', () => {
           if (fpsSystem && fpsSystem.fps.active) fpsSystem.exitFPS();
@@ -4521,7 +4572,7 @@
         syncPauseSettingsUI();
 
         const pResume = document.getElementById('btn-pause-resume');
-        if (pResume) pResume.addEventListener('click', () => { if (fpsSystem) { fpsSystem.closePauseMenu(); fpsSystem.requestLock(); } });
+        if (pResume) pResume.addEventListener('click', () => { if (ride.active) { ride.resume(); return; } if (fpsSystem) { fpsSystem.closePauseMenu(); fpsSystem.requestLock(); } });
         const pArmory = document.getElementById('btn-pause-armory');
         if (pArmory) pArmory.addEventListener('click', () => { if (fpsSystem) fpsSystem.openArmory(); });
         const pRetry = document.getElementById('btn-pause-retry');
@@ -4563,56 +4614,11 @@
           syncPauseSettingsUI();
         });
 
-        // Mobile FPS Touch Controls Wiring (Pure FPS Utilities!)
-        const mMovePad = document.getElementById('mfps-move-pad');
-        if (mMovePad) {
-          let mPid = null;
-          const updM = (e) => {
-            const r = mMovePad.getBoundingClientRect();
-            const nx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2.2));
-            const nz = Math.max(-1, Math.min(1, -((e.clientY - r.top) / r.height - 0.5) * 2.2));
-            if (fpsSystem) fpsSystem.setTouchMove(nx, nz);
-          };
-          mMovePad.addEventListener('pointerdown', e => { e.preventDefault(); mPid = e.pointerId; mMovePad.setPointerCapture(e.pointerId); updM(e); });
-          mMovePad.addEventListener('pointermove', e => { if (e.pointerId === mPid) updM(e); });
-          const clrM = () => { mPid = null; if (fpsSystem) fpsSystem.setTouchMove(0, 0); };
-          mMovePad.addEventListener('pointerup', clrM); mMovePad.addEventListener('pointercancel', clrM);
-        }
-        const mLookZone = document.getElementById('mfps-look-zone');
-        if (mLookZone) {
-          let lPid = null, lx = 0, ly = 0;
-          mLookZone.addEventListener('pointerdown', e => { e.preventDefault(); lPid = e.pointerId; lx = e.clientX; ly = e.clientY; mLookZone.setPointerCapture(e.pointerId); });
-          mLookZone.addEventListener('pointermove', e => {
-            if (e.pointerId !== lPid) return;
-            if (fpsSystem) fpsSystem.addTouchLook(e.clientX - lx, e.clientY - ly);
-            lx = e.clientX; ly = e.clientY;
-          });
-          mLookZone.addEventListener('pointerup', () => { lPid = null; });
-        }
-        const mFire = document.getElementById('mfps-fire');
-        if (mFire) {
-          mFire.addEventListener('pointerdown', e => { e.preventDefault(); if (fpsSystem) fpsSystem.setTouchFire(true); });
-          mFire.addEventListener('pointerup', () => { if (fpsSystem) fpsSystem.setTouchFire(false); });
-          mFire.addEventListener('pointercancel', () => { if (fpsSystem) fpsSystem.setTouchFire(false); });
-        }
-        const mAds = document.getElementById('mfps-ads');
-        if (mAds) mAds.addEventListener('click', () => { if (fpsSystem) fpsSystem.toggleAds(); });
-        const mRel = document.getElementById('mfps-reload');
-        if (mRel) mRel.addEventListener('click', () => { if (fpsSystem) fpsSystem.startReload(); });
-        const mFrag = document.getElementById('mfps-frag');
-        if (mFrag) mFrag.addEventListener('click', () => { if (fpsSystem) fpsSystem.throwUtility('frag'); });
-        const mUlt = document.getElementById('mfps-ult');
-        if (mUlt) mUlt.addEventListener('click', () => { if (fpsSystem) fpsSystem.activateUlt(); });
-        const mRecon = document.getElementById('mfps-recon');
-        if (mRecon) mRecon.addEventListener('click', () => { if (fpsSystem) fpsSystem.triggerReconPulse(); });
-        const mHeal = document.getElementById('mfps-heal');
-        if (mHeal) mHeal.addEventListener('click', () => { if (fpsSystem) fpsSystem.useMedkit(); });
+        window.ApexTouch.wire(() => fpsSystem); // 휴대폰 조작 (touch-controls.js)
         const miniEl = document.getElementById('hud-minimap'); // 미니맵을 누르면 전체 지도
         if (miniEl) miniEl.addEventListener('click', () => { if (fpsSystem && fpsSystem.stage.active && fpsSystem.fps.active) fpsSystem.toggleArmory('map'); });
         const panelClose = document.getElementById('btn-stage-close');
         if (panelClose) panelClose.addEventListener('click', () => { if (fpsSystem && fpsSystem.fps.armoryOpen) fpsSystem.toggleArmory(); });
-        const mShop = document.getElementById('mfps-shop');
-        if (mShop) mShop.addEventListener('click', () => { if (fpsSystem) fpsSystem.toggleArmory(); });
         document.getElementById('btn-sound-toggle').addEventListener('click', () => {
         state.soundOn = !state.soundOn;
         document.getElementById('btn-sound-toggle').textContent = state.soundOn ? 'SFX ON' : 'SFX OFF';
@@ -6891,32 +6897,27 @@
       // Map Kind & Size Selector: Urban Warzone (2x/4x) vs Sector-8 Single Winding Valorant 8-Room Campaign!
       state.mapKind = 'stage';
       const stageInfo = document.getElementById('size-bar-stage');
-      const stageBtn = document.querySelector('.map-kind-btn[data-kind="stage"]'), stageDef = window.ApexStages.current();
-      if (stageBtn) stageBtn.textContent = `스테이지 ${stageDef.no} · ${stageDef.name}`;
-      if (stageInfo) stageInfo.textContent = stageDef.blurb;
+      { // 스테이지 버튼은 stages/ 의 목록에서 만든다
+        const bar = document.querySelector('.map-kind-bar'), first = bar.firstElementChild;
+        window.ApexStages.list().forEach(st => { const b = document.createElement('button'); b.type = 'button'; b.className = 'map-kind-btn'; b.dataset.kind = 'stage'; b.dataset.stage = st.no; b.innerHTML = `<small>STAGE ${st.no}</small>`; b.append(st.name); bar.insertBefore(b, first); });
+      }
       state.mapScale = 2;
       const urbanSizeBar = document.getElementById('size-bar-urban');
       const sector8SizeBar = document.getElementById('size-bar-sector8');
-      document.querySelectorAll('.map-kind-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const kind = ['stage', 'sector8'].includes(btn.dataset.kind) ? btn.dataset.kind : 'urban';
-          if (stageInfo) stageInfo.style.display = kind === 'stage' ? 'block' : 'none';
-          state.mapKind = kind;
-          document.querySelectorAll('.map-kind-btn').forEach(b => b.classList.toggle('active', b.dataset.kind === kind));
-          if (urbanSizeBar) urbanSizeBar.style.display = kind === 'urban' ? 'grid' : 'none';
-          if (sector8SizeBar) sector8SizeBar.style.display = kind === 'sector8' ? 'block' : 'none';
-          // Live 3D Title Background Preview Switch (Urban Warzone <-> Sector-8 Labyrinth!)
-          activeArenaImpl = arenaOf(kind);
-          applyTimeOfDay(state.timeMode);
-          if (arenaSystem) {
-            if (activeArenaImpl === stageArena) stageArena.buildArena({ arenaGroup, physicsWorld, layout: window.ApexStages.current().map });
-            else if (activeArenaImpl === sector8Arena) sector8Arena.buildArena({ arenaGroup, physicsWorld });
-            else urbanArena.buildArena({ arenaGroup, scale: state.mapScale || 2, physicsWorld });
-            mmMetrics.dirty = true;
-            renderer.shadowMap.needsUpdate = true;
-          }
-        });
-      });
+      // 맵을 고르고 타이틀 배경도 바꾼다. build: 바로 만들지 여부 (출격 직전이면 어차피 새로 만든다)
+      function chooseMap(kind, stageNo, build = true) {
+        if (kind === 'stage') { const st = window.ApexStages.select(stageNo || window.ApexStages.current().no); if (stageInfo) stageInfo.textContent = st.blurb; }
+        if (stageInfo) stageInfo.style.display = kind === 'stage' ? 'block' : 'none';
+        state.mapKind = kind;
+        document.querySelectorAll('.map-kind-btn').forEach(b => b.classList.toggle('active', b.dataset.kind === kind && (kind !== 'stage' || +b.dataset.stage === window.ApexStages.current().no)));
+        if (urbanSizeBar) urbanSizeBar.style.display = kind === 'urban' ? 'grid' : 'none';
+        if (sector8SizeBar) sector8SizeBar.style.display = kind === 'sector8' ? 'block' : 'none';
+        if (!build) return;
+        activeArenaImpl = arenaOf(kind);
+        applyTimeOfDay(state.timeMode); buildActiveArena();
+      }
+      chooseMap('stage', null, false);
+      document.querySelectorAll('.map-kind-btn').forEach(btn => btn.addEventListener('click', () => chooseMap(['stage', 'sector8'].includes(btn.dataset.kind) ? btn.dataset.kind : 'urban', +btn.dataset.stage || 0)));
       document.querySelectorAll('.map-size-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const sc = Number(btn.dataset.scale) === 4 ? 4 : 2;
@@ -7310,6 +7311,16 @@
         const tSec = now * 0.001;
         skyObj.uniforms.uTime.value = tSec;
 
+        if (ride.active) {
+          if (!ride.paused) {
+            ride.update(dt); if (!ride.S.result) { if (ride !== raceRun) combatDirector.updateBgm(dt); combatDirector.director.wantedLevel = ride.boss && ride.boss.B.active ? 5 : 3; }
+            scene.fog.density = ride.fog || 0.0068; postFX.impact = ride.S.impact; postFX.killPulse = 0; postFX.speedFactor = 0; postFX.boostFactor = 0;
+            updateShadowFollow(ride.core.x, ride === raceRun ? ride.core.y : 0, ride.core.z); skyDome.position.copy(camera.position);
+            if (dirLight.castShadow && (shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+          }
+          postFX.render(scene, camera); if (!ride.paused) { autoTunePcQuality(); renderScale.sample(now); }
+          return;
+        }
         if (gameScreen === 'race') {
           // Pause world simulation cleanly while in [ESC] Tactical Pause OR [B] Armory Workbench!
           const uiPaused = (fpsSystem && (fpsSystem.fps.armoryOpen || fpsSystem.fps.paused));
@@ -7393,7 +7404,13 @@
         if (gameScreen === 'char') { postFX.duskFactor = 0; postFX.exposure = 1.0; postFX.adsZoom = 0; charSelect.render(dt, postFX); return; }
         if (gameScreen === 'title') {
           const ang = tSec * 0.22;
-          if (activeArenaImpl === stageArena) {
+          if (activeArenaImpl === rideArena) { // 무너진 거리를 낮게 훑으며 지나간다
+            const s0 = 40 + (Math.sin(tSec * 0.05) * 0.5 + 0.5) * 260, a = rideArena.path(s0, Math.sin(tSec * 0.11) * 2.5, {}), b = rideArena.path(s0 + 24, 0, {});
+            camera.position.set(a.x, 3.4 + Math.sin(tSec * 0.3) * 0.7, a.z); camera.lookAt(b.x, 3.2, b.z); updateShadowFollow(b.x, 0, b.z); rideArena.focus(s0); scene.fog.density = 0.0068;
+          } else if (activeArenaImpl === raceArena) { // 트랙 위를 따라 천천히 내려다본다
+            const T = raceArena.track, a = T.path(T.start + tSec * 7, -16, {}), b = T.path(T.start + tSec * 7 + 34, 0, {});
+            camera.position.set(a.x, Math.max(a.y, T.terrain(a.x, a.z)) + 17, a.z); camera.lookAt(b.x, b.y, b.z); updateShadowFollow(b.x, b.y, b.z); scene.fog.density = raceRun.fog;
+          } else if (activeArenaImpl === stageArena) {
             const sp = stageArena.getPlayerSpawn(); // 시작 로비 안을 천천히 돈다
             camera.position.set(sp.x + Math.sin(ang) * 7.5, 2.9 + Math.sin(tSec * 0.4) * 0.5, sp.z + Math.cos(ang) * 7.5);
             camera.lookAt(sp.x - Math.sin(ang) * 4, 1.6, sp.z - Math.cos(ang) * 4);

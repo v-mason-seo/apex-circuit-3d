@@ -1,0 +1,115 @@
+/* 지프 스테이지 화면 (ride-run.js). 색과 글꼴 변수는 toon-ui.css 에 있다 */
+#ride-hud { display: none; position: fixed; inset: 0; z-index: 38; pointer-events: none; font-family: var(--toon-font); color: #fff; text-shadow: var(--ink-text-sm); user-select: none; -webkit-user-select: none; }
+body.ride-mode #ride-hud { display: block; }
+body.ride-mode { cursor: none; touch-action: none; }
+body.ride-mode:has(#fps-pause-overlay.open), body.ride-mode:has(#match-result-overlay.open) { cursor: auto; }
+/* 걸어 다니는 전투의 화면 요소는 숨긴다 */
+body.ride-mode :is(#fps-hud, #drive-hud, #hud-minimap, #hero-ult, #hero-ult-fx, #touch-controls, #hud-wanted, #hud-boss-wrap, #stage-hud, #gun-card, #global-utils, #btn-pause-armory, #version-splash) { display: none !important; }
+.ride-keys { display: none !important; }
+body.ride-mode .foot-keys { display: none !important; }
+body.ride-mode .ride-keys { display: grid !important; }
+body.ride-mode:has(#match-result-overlay.open) #ride-hud, body.ride-mode:has(#fps-deploy-overlay.active) #ride-hud { visibility: hidden; }
+#btn-mr-next[hidden] { display: none !important; }
+
+#ride-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#ride-hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 48%, rgba(220, 30, 15, 0.62) 100%); }
+
+#ride-score { position: absolute; left: 26px; top: 20px; line-height: 1; transform: rotate(-2deg); transform-origin: left top; }
+#ride-score span { display: block; font-size: 17px; color: #ffe9b0; }
+#ride-score b { display: block; font-weight: 400; font-size: 46px; color: var(--toon-yellow); text-shadow: var(--ink-text); }
+#ride-score em { display: block; margin-top: 4px; font-style: normal; font-size: 24px; color: var(--toon-orange); text-shadow: var(--ink-text-sm); }
+
+#ride-top { position: absolute; left: 50%; top: 20px; width: min(460px, 40vw); transform: translateX(-50%); text-align: center; }
+#rt-label { font-size: 22px; margin-bottom: 5px; }
+.rt-track { position: relative; height: 15px; border: 3px solid var(--ink); background: rgba(13, 11, 10, 0.6); transform: skewX(-12deg); }
+#rt-fill { display: block; height: 100%; width: 0; background: var(--toon-yellow); }
+#rt-marks i { position: absolute; top: -5px; bottom: -5px; width: 5px; margin-left: -2px; background: #ff4b3a; outline: 2px solid var(--ink); }
+#ride-top.boss { width: min(680px, 52vw); }
+#ride-top.boss #rt-label { font-size: 28px; color: #ff8a6a; text-shadow: var(--ink-text); }
+#ride-top.boss .rt-track { height: 24px; }
+#ride-top.boss #rt-fill { background: #ff3b1f; }
+#ride-top.boss #rt-marks i { display: none; }
+#ride-top.hold #rt-label { color: var(--toon-yellow); font-size: 28px; }
+
+#ride-call { position: absolute; left: 0; right: 0; top: 21%; text-align: center; opacity: 0; }
+#ride-call b { display: block; font-weight: 400; font-size: clamp(34px, 5vw, 66px); line-height: 1.1; color: #fff; text-shadow: var(--ink-text); }
+#ride-call span { display: block; margin-top: 8px; font-size: clamp(17px, 2vw, 25px); }
+#ride-call.warn b { color: #ff5a3a; }
+#ride-call.good b { color: var(--toon-yellow); }
+#ride-call.on { animation: rideCall 2.6s both; }
+@keyframes rideCall { 0% { opacity: 0; transform: scale(1.7) rotate(-3deg); } 8% { opacity: 1; transform: scale(1) rotate(-2deg); } 82% { opacity: 1; transform: scale(1) rotate(-2deg); } 100% { opacity: 0; transform: translateY(-16px) rotate(-2deg); } }
+
+#ride-hp { position: absolute; left: 26px; bottom: 26px; width: min(300px, 26vw); transform: rotate(-2deg); transform-origin: left bottom; }
+#ride-hp b { font-weight: 400; font-size: 52px; line-height: 0.9; text-shadow: var(--ink-text); }
+#ride-hp b::after { content: ' HP'; font-size: 22px; }
+.rh-track { height: 24px; margin: 5px 0; border: 4px solid var(--ink); background: rgba(13, 11, 10, 0.6); transform: skewX(-12deg); }
+#rh-fill { display: block; height: 100%; background: #4ade80; transition: width 0.15s; }
+#ride-hp.low #rh-fill { background: #ff3b1f; }
+#ride-hp.low b { color: #ff5a3a; animation: rideLow 0.5s infinite alternate; }
+@keyframes rideLow { to { opacity: 0.45; } }
+#rh-credit { font-size: 18px; color: #ffb0a0; }
+
+#ride-guns { position: absolute; right: 24px; bottom: 146px; display: flex; flex-direction: column; gap: 10px; }
+.rg { position: relative; width: 172px; padding: 7px 10px 9px; text-align: left; font: 400 17px/1.15 var(--toon-font); color: var(--ink); background: var(--toon-paper); border: 4px solid var(--ink); border-top: 9px solid var(--gc); border-radius: 4px; box-shadow: 4px 5px 0 var(--ink); opacity: 0.66; pointer-events: auto; cursor: inherit; }
+.rg.on { opacity: 1; transform: translateX(-12px); outline: 4px solid var(--gc); }
+.rg kbd { float: right; padding: 0 6px; font: inherit; font-size: 15px; color: #fff; background: var(--ink); border: 0; border-radius: 3px; box-shadow: none; }
+.rg b { display: block; font-weight: 400; white-space: nowrap; }
+.rg small { display: block; font-size: 13px; color: #5d4a30; white-space: nowrap; }
+.rg em { display: block; margin: 2px 0 4px; font-style: normal; font-size: 14px; color: #5d4a30; }
+.rg-lv { display: flex; gap: 3px; }
+.rg-lv i { flex: 1; height: 8px; border: 2px solid var(--ink); background: #b8a888; }
+.rg-lv i.on { background: var(--gc); }
+.rg-part { display: block; height: 5px; margin-top: 4px; background: #b8a888; }
+.rg-part i { display: block; height: 100%; background: #2f8f4a; }
+
+#ride-bomb { position: absolute; right: 26px; bottom: 24px; width: 104px; height: 104px; padding: 0; color: #fff; font: 400 16px/1 var(--toon-font); text-shadow: var(--ink-text-sm); background: none; border: 0; pointer-events: auto; cursor: inherit; }
+#ride-bomb i { position: absolute; left: 10px; top: 14px; width: 66px; height: 66px; border: 5px solid var(--ink); border-radius: 50%; background: radial-gradient(circle at 34% 30%, #8a8f98 0 12%, #34363f 13% 100%); }
+#ride-bomb i::before { content: ''; position: absolute; left: 30px; top: -16px; width: 17px; height: 13px; border: 4px solid var(--ink); background: #ff4a2a; }
+#ride-bomb b { position: absolute; right: 0; top: 36px; font-weight: 400; font-size: 48px; color: var(--toon-yellow); text-shadow: var(--ink-text); }
+#ride-bomb span { position: absolute; left: 0; right: 0; bottom: 0; }
+#ride-bomb.empty { opacity: 0.5; }
+#ride-bomb.deny { animation: ultDeny 0.25s; }
+#ride-pause { display: none; }
+
+#ride-continue { display: none; position: absolute; inset: 0; place-content: center; text-align: center; pointer-events: auto; background: rgba(13, 11, 10, 0.62); }
+#ride-continue.open { display: grid; }
+#ride-continue h2 { margin: 0; font: 400 clamp(46px, 8vw, 104px)/1 var(--toon-font); color: var(--toon-yellow); text-shadow: var(--ink-text); }
+#ride-continue b { font-weight: 400; font-size: clamp(90px, 16vw, 190px); line-height: 1; color: #ff4b3a; text-shadow: var(--ink-text); }
+#ride-continue p { margin: 6px 0; font-size: 22px; }
+#ride-continue span { font-size: 20px; color: #ffb0a0; }
+
+/* 강화 카드 */
+#ride-perks { position: absolute; left: 26px; top: 128px; display: flex; flex-wrap: wrap; gap: 6px; width: 190px; }
+#ride-perks span { position: relative; display: grid; place-items: center; width: 38px; height: 38px; font-size: 20px; background: var(--toon-paper); border: 3px solid var(--ink); border-bottom: 6px solid var(--gc); border-radius: 4px; text-shadow: none; }
+#ride-perks b { position: absolute; right: -5px; top: -7px; padding: 0 4px; font: 400 14px/1.2 var(--toon-font); color: #fff; background: var(--ink); border-radius: 3px; }
+#ride-cards { display: none; position: absolute; inset: 0; place-content: center; justify-items: center; gap: 22px; text-align: center; pointer-events: auto; background: rgba(13, 11, 10, 0.66); }
+#ride-cards.open { display: grid; }
+#ride-cards h2 { margin: 0; font: 400 clamp(34px, 5vw, 64px)/1 var(--toon-font); color: var(--toon-yellow); text-shadow: var(--ink-text); transform: rotate(-2deg); }
+.rk-row { display: flex; gap: 26px; }
+.rk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 240px; min-height: 300px; padding: 24px 18px 18px; color: var(--ink); font: 400 18px/1.35 var(--toon-font); text-shadow: none; word-break: keep-all; background: var(--toon-paper); border: 5px solid var(--ink); border-top: 18px solid var(--gc); border-radius: 6px; box-shadow: 6px 8px 0 var(--ink); opacity: 0.72; cursor: inherit; transition: transform 0.12s, opacity 0.12s; }
+.rk.on { opacity: 1; transform: translateY(-14px) scale(1.06); outline: 6px solid var(--gc); }
+.rk kbd { position: absolute; left: 10px; top: 8px; padding: 0 8px; font: 400 18px/1.4 var(--toon-font); color: #fff; background: var(--ink); border: 0; border-radius: 3px; box-shadow: none; }
+.rk i { font-style: normal; font-size: 66px; line-height: 1.1; }
+.rk b { font-weight: 400; font-size: 24px; line-height: 1.15; }
+.rk span { flex: 1; color: #4a3a24; }
+.rk em { display: flex; gap: 5px; font-style: normal; font-size: 14px; color: #5d4a30; }
+.rk u { width: 22px; height: 10px; border: 2px solid var(--ink); background: #b8a888; }
+.rk u.on { background: var(--gc); }
+#ride-cards p { margin: 0; font-size: 18px; }
+#ride-cards p kbd { padding: 0 7px; font: inherit; color: var(--ink); background: var(--toon-yellow); border: 0; border-radius: 3px; box-shadow: none; text-shadow: none; }
+.rk-tap { display: none; }
+
+@media (pointer: coarse) { .rk-keys { display: none; } .rk-tap { display: block; } .rk kbd { display: none; } }
+@media (pointer: coarse) { #ride-pause { display: block; position: absolute; right: 14px; top: 14px; width: 48px; height: 48px; font: 400 20px/1 var(--toon-font); color: var(--ink); background: var(--toon-paper); border: 4px solid var(--ink); border-radius: 4px; pointer-events: auto; } #ride-bomb span { display: none; } }
+@media (max-width: 1080px) { .rg { width: 132px; font-size: 14px; } .rg em { font-size: 12px; } .rg small { display: none; } }
+@media (max-width: 860px), (max-height: 500px) {
+  #ride-score { left: 12px; top: 10px; } #ride-score b { font-size: 28px; } #ride-score em { font-size: 16px; } #rt-label { font-size: 15px; } #ride-top.boss #rt-label, #ride-top.hold #rt-label { font-size: 17px; }
+  #ride-hp { left: 12px; bottom: 12px; width: 22vw; } #ride-hp b { font-size: 30px; } .rh-track { height: 15px; } #rh-credit { font-size: 13px; }
+  .rg { width: 86px; padding: 3px 6px 5px; font-size: 12px; } .rg b { overflow: hidden; text-overflow: ellipsis; } .rg em, .rg kbd, .rg small { display: none; } #ride-guns { gap: 6px; right: 10px; bottom: 100px; } #ride-bomb { right: 8px; bottom: 6px; width: 84px; height: 90px; } #ride-bomb i { width: 48px; height: 48px; } #ride-bomb b { font-size: 36px; }
+}
+@media (max-width: 860px), (max-height: 500px) {
+  #ride-perks { left: 12px; top: 74px; width: 120px; gap: 4px; } #ride-perks span { width: 28px; height: 28px; font-size: 14px; }
+  #ride-cards { gap: 12px; } .rk-row { gap: 10px; } .rk { width: 27vw; min-height: 0; padding: 12px 8px 10px; gap: 5px; font-size: 13px; border-top-width: 10px; } .rk i { font-size: 32px; } .rk b { font-size: 16px; } .rk.on { transform: none; }
+}
+@media (max-width: 600px) { #ride-top { top: 74px; width: 60vw; } #ride-hp { bottom: 92px; width: 40vw; } }
+@media (prefers-reduced-motion: reduce) { #ride-call.on { animation: none; opacity: 1; } #ride-hp.low b { animation: none; } }

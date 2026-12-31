@@ -67,15 +67,16 @@
     function clear() { drops.splice(0).forEach(d => group.remove(d.root)); chests.splice(0).forEach(c => { c.root.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); group.remove(c.root); }); focus = null; }
 
     const chips = g => g.skills.map(s => `<li><span>${BY_ID[s].icon}</span><b>${BY_ID[s].name}</b><i>${BY_ID[s].desc}</i></li>`).join('');
+    const E = window.ApexTouch.on() ? '👆 눌러서' : '<kbd>E</kbd>';
     function drawCard() {
       const el = document.getElementById('gun-card'); if (!el) return;
       const f = focus && fps.active && !fps.armoryOpen && !fps.paused ? focus : null;
       const cmp = f && !f.chest ? ctx.compare(f.wId) : null, have = cmp && cmp.gun, key = !f ? '' : f.chest ? 'chest' : [f.wId, f.gun.grade, f.gun.skills, have && cmp.wId, have && have.grade, have && have.skills, cmp && cmp.free].join('|');
       if (key === cardKey) return; cardKey = key; el.classList.toggle('show', !!f); if (!f) return;
-      if (f.chest) { el.style.setProperty('--gc', '#58ff6a'); el.innerHTML = '<h4>총기 상자</h4><p class="gc-key"><kbd>E</kbd> 열기</p>'; return; }
+      if (f.chest) { el.style.setProperty('--gc', '#58ff6a'); el.innerHTML = `<h4>총기 상자</h4><p class="gc-key">${E} 열기</p>`; return; }
       const g = GRADES[f.gun.grade], w = catalog[f.wId], parts = ctx.partNames(f.gun); el.style.setProperty('--gc', g.css);
       el.innerHTML = `<h4>${gunName(f.gun, w.name)}</h4><div class="gc-grade">${g.name} · ${w.catLabel} · 스킬 ${g.slots}칸${g.dmg > 1 ? ` · 피해 +${Math.round((g.dmg - 1) * 100)}%` : ''}</div><ul>${chips(f.gun)}${parts.length ? `<li><span>🔧</span><b>부착물</b><i>${parts.join(' · ')}</i></li>` : ''}</ul>`
-        + (have ? `<div class="gc-have">${cmp.wId === f.wId ? '보유 중' : '내려놓을 총'}: <b style="color:${GRADES[have.grade].css}">${GRADES[have.grade].name}${cmp.wId === f.wId ? '' : ` ${catalog[cmp.wId].name}`}</b> ${have.skills.map(s => BY_ID[s].icon + BY_ID[s].name).join(' ') || '스킬 없음'}</div>` : '') + `<p class="gc-key"><kbd>E</kbd> ${have ? '바꿔 들기' : (cmp && cmp.free ? `가방에 넣기 (${cmp.free})` : '줍기')}</p>`;
+        + (have ? `<div class="gc-have">${cmp.wId === f.wId ? '보유 중' : '내려놓을 총'}: <b style="color:${GRADES[have.grade].css}">${GRADES[have.grade].name}${cmp.wId === f.wId ? '' : ` ${catalog[cmp.wId].name}`}</b> ${have.skills.map(s => BY_ID[s].icon + BY_ID[s].name).join(' ') || '스킬 없음'}</div>` : '') + `<p class="gc-key">${E} ${have ? '바꿔 들기' : (cmp && cmp.free ? `가방에 넣기 (${cmp.free})` : '줍기')}</p>`;
     }
 
     function update(dt, tSec, camera) {

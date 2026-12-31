@@ -16,6 +16,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Black+Han+Sans&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="toon-ui.css">
+  <link rel="stylesheet" href="ride-ui.css">
+  <link rel="stylesheet" href="race-ui.css">
+  <link rel="stylesheet" href="touch-ui.css">
 </head>
 
 <body class="dark">
@@ -82,7 +85,6 @@
       <nav class="title-menu" aria-label="메인 메뉴">
         <div class="map-mode-panel" role="group" aria-label="맵 종류 및 크기 선택">
           <div class="map-kind-bar">
-            <button type="button" class="map-kind-btn active" data-kind="stage">스테이지 1 · 점령당한 연구동</button>
             <button type="button" class="map-kind-btn" data-kind="urban">도시 대난투</button>
             <button type="button" class="map-kind-btn" data-kind="sector8">8섹터 미로 캠페인</button>
           </div>
@@ -674,7 +676,7 @@
         <div class="pause-card">
           <div class="pause-card-title">조준 &amp; 시야 설정</div>
           <label class="pause-slider-row">
-            <span>마우스 감도</span>
+            <span>조준 감도</span>
             <input id="opt-sens-slider" type="range" min="0.4" max="2.2" step="0.05" value="1.0">
             <b id="opt-sens-val">1.00×</b>
           </label>
@@ -692,7 +694,23 @@
 
         <div class="pause-card">
           <div class="pause-card-title">핵심 조작 단축키</div>
-          <div class="pause-keys-list">
+          <div class="pause-keys-list ride-keys">
+            <div><kbd>마우스</kbd><span>조준 (운전은 자동)</span></div>
+            <div><kbd>LMB</kbd><span>사격 · 아이템도 쏴서 획득</span></div>
+            <div><kbd>RMB / SPACE</kbd><span>폭탄 던지기</span></div>
+            <div><kbd>1 / 2 / 3 / 휠</kbd><span>거치 총 바꾸기 · 강화 카드 고르기</span></div>
+            <div><kbd>빛나는 부위</kbd><span>트럭 바퀴·헬기 조종석·건물 기둥의 약점</span></div>
+            <div><kbd>빨간 폭발물</kbd><span>쏘면 터져 주변 적을 휩쓺</span></div>
+          </div>
+          <div class="pause-keys-list race-keys">
+            <div><kbd>W / 위 화살표</kbd><span>가속</span></div>
+            <div><kbd>S / 아래 화살표</kbd><span>브레이크 · 후진</span></div>
+            <div><kbd>A D / 좌우 화살표</kbd><span>조향</span></div>
+            <div><kbd>SPACE</kbd><span>드리프트 (꺾으면서 누르기)</span></div>
+            <div><kbd>SHIFT</kbd><span>터보 (시간이 지나면 다시 참)</span></div>
+            <div><kbd>R</kbd><span>트랙으로 복귀</span></div>
+          </div>
+          <div class="pause-keys-list foot-keys">
             <div><kbd>LMB / RMB</kbd><span>사격 / 정조준</span></div>
             <div><kbd>B</kbd><span id="pause-key-b">전술 무기고 상점</span></div>
             <div><kbd>G / Z / F</kbd><span>수류탄 / 정찰 / 나이프</span></div>
@@ -729,6 +747,7 @@
       <div id="mr-rank" class="mr-rank">URBAN WARZONE · FINAL REPORT</div>
       <div id="mr-stats" class="mr-stats"></div>
       <div class="mr-actions">
+        <button id="btn-mr-next" class="btn-arcade start" type="button" hidden>다음 스테이지 [N]</button>
         <button id="btn-mr-retry" class="btn-arcade start" type="button">즉시 재출격 [R]</button>
         <button id="btn-mr-menu" class="btn-arcade secondary" type="button">메인 타이틀 [ESC]</button>
       </div>
@@ -1023,22 +1042,25 @@
         </div>
       </div>
     </div>
+  </div>
 
-    <!-- Mobile FPS Touch Controls (Updated for Pure FPS Utilities; Hidden on Desktop) -->
-    <div id="mobile-fps-controls">
-      <div id="mfps-move-pad"><span>MOVE</span></div>
-      <div id="mfps-look-zone"></div>
-      <div id="mfps-actions">
-        <button id="mfps-fire" class="mfps-btn fire" type="button">FIRE</button>
-        <button id="mfps-ads" class="mfps-btn" type="button">ADS</button>
-        <button id="mfps-reload" class="mfps-btn" type="button">R</button>
-        <button id="mfps-frag" class="mfps-btn" type="button">수류탄</button>
-        <button id="mfps-ult" class="mfps-btn" type="button">궁극기</button>
-        <button id="mfps-recon" class="mfps-btn" type="button">정찰</button>
-        <button id="mfps-heal" class="mfps-btn" type="button">회복</button>
-        <button id="mfps-shop" class="mfps-btn gold" type="button">상점</button>
-      </div>
-    </div>
+  <!-- 터치 조작 (touch-controls.js, touch-ui.css). 배경 없는 HUD 규칙을 받지 않도록 #fps-hud 바로 뒤에 둔다 -->
+  <div id="touch-pad">
+    <div id="tp-move"></div>
+    <div id="tp-look"></div>
+    <div id="tp-stick"><span id="tp-knob"></span></div>
+    <button id="mfps-fire" class="tp-btn" type="button">발사<i></i></button>
+    <button id="mfps-jump" class="tp-btn" type="button">점프<i></i></button>
+    <button id="mfps-dash" class="tp-btn" type="button">대시<i></i></button>
+    <button id="mfps-ads" class="tp-btn" type="button">조준<i></i></button>
+    <button id="mfps-reload" class="tp-btn" type="button">장전<i></i></button>
+    <button id="mfps-frag" class="tp-btn" type="button">수류탄<i></i></button>
+    <button id="mfps-ult" class="tp-btn" type="button">궁극기<i></i></button>
+    <button id="mfps-heal" class="tp-btn" type="button">회복<i></i></button>
+    <button id="mfps-recon" class="tp-btn" type="button">정찰<i></i></button>
+    <button id="mfps-bt" class="tp-btn" type="button">슬로<i></i></button>
+    <button id="mfps-shop" class="tp-btn" type="button">상점</button>
+    <button id="mfps-pause" class="tp-btn" type="button" aria-label="일시정지">Ⅱ</button>
   </div>
 
   <!-- High-Craft Optical Mil-Dot / ACOG Precision Scope Overlay + Live Laser Rangefinder -->
@@ -1182,10 +1204,36 @@
   <script src="gun-loot.js"></script>
   <script src="stages/registry.js"></script>
   <script src="stages/stage-01.js"></script>
+  <script src="stages/stage-02.js"></script>
+  <script src="stages/stage-03.js"></script>
   <script src="boss-fight.js"></script>
   <script src="stage-run.js"></script>
   <script src="player-heroes.js"></script>
   <script src="fps-system.js"></script>
+  <script src="ride-kit.js"></script>
+  <script src="ride-map.js"></script>
+  <script src="ride-jeep.js"></script>
+  <script src="ride-guns.js"></script>
+  <script src="ride-boss.js"></script>
+  <script src="ride-props.js"></script>
+  <script src="ride-perks.js"></script>
+  <script src="ride-events.js"></script>
+  <script src="ride-run.js"></script>
+  <script src="race-cars.js"></script>
+  <script src="race-physics.js"></script>
+  <script src="race-track.js"></script>
+  <script src="race-look.js"></script>
+  <script src="race-shapes.js"></script>
+  <script src="race-landmarks.js"></script>
+  <script src="race-village.js"></script>
+  <script src="race-models.js"></script>
+  <script src="race-rules.js"></script>
+  <script src="race-ai.js"></script>
+  <script src="race-events.js"></script>
+  <script src="race-sound.js"></script>
+  <script src="race-hud.js"></script>
+  <script src="race-run.js"></script>
+  <script src="touch-controls.js"></script>
   <script src="game.js"></script>
 </body>
 

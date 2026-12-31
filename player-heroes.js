@@ -153,7 +153,7 @@
       el.classList.toggle('ready', !live && fps.ult >= 100); el.classList.toggle('live', live);
       $('hero-ult-icon').textContent = hero.ult.icon; $('hero-ult-name').textContent = hero.ult.name;
       $('hero-ult-val').textContent = live ? `${Math.max(0, fps.ultT).toFixed(1)}초` : fps.ult >= 100 ? '[X] 발동' : `${Math.floor(fps.ult)}%`;
-      const mb = $('mfps-ult'); if (mb) mb.classList.toggle('gold', fps.ult >= 100);
+      const mb = $('mfps-ult'); if (mb) { mb.classList.toggle('gold', !live && fps.ult >= 100); mb.style.setProperty('--p', pct.toFixed(1)); mb.style.setProperty('--hc', hero.css); mb.style.display = fps.pvpDuelMode ? 'none' : ''; }
     }
     function reset() { end(true); clearArcs(); fps.ult = 0; cd = slashT = 0; shown = ''; hud(); }
     function select(id) { if (!HEROES[id]) return false; end(true); hero = HEROES[id]; shown = ''; try { localStorage.setItem(KEY, id); } catch (e) {} return true; }

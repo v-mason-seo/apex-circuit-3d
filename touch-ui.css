@@ -1,0 +1,103 @@
+/* 터치 화면 배치 (touch-controls.js). body 에 is-desktop 이 없을 때만 쓴다
+   --u 는 화면 짧은 쪽 390px 를 기준으로 한 배율이다 */
+#touch-pad { display: none; }
+body:not(.is-desktop) {
+  --u: clamp(0.8px, calc(100vmin / 390), 1.25px);
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px);
+}
+body:not(.is-desktop).in-game #fps-hud.visible ~ #touch-pad { display: block; }
+body.ride-mode #touch-pad, body.death-cine #touch-pad, body:has(#fps-pause-overlay.open) #touch-pad, body:has(#match-result-overlay.open) #touch-pad, body:has(#stage-panel.open) #touch-pad, body:has(#fps-armory.open) #touch-pad { display: none !important; }
+#touch-pad { position: fixed; inset: 0; z-index: 40; pointer-events: none; font-family: var(--toon-font); -webkit-touch-callout: none; }
+#tp-move, #tp-look { position: absolute; bottom: 0; pointer-events: auto; touch-action: none; }
+#tp-move { left: 0; top: 34%; width: 42%; }
+#tp-look { right: 0; top: 0; width: 58%; }
+
+#tp-stick { position: absolute; left: calc(26 * var(--u) + var(--sl)); bottom: calc(24 * var(--u) + var(--sb)); width: calc(124 * var(--u)); height: calc(124 * var(--u)); border-radius: 50%; border: 3px solid rgba(243, 230, 200, 0.5); background: rgba(13, 11, 10, 0.24); }
+#tp-stick.on { border-color: var(--toon-paper); background: rgba(13, 11, 10, 0.36); }
+#tp-stick.run { border-color: var(--toon-yellow); }
+#tp-knob { position: absolute; left: 50%; top: 50%; width: calc(54 * var(--u)); height: calc(54 * var(--u)); margin: calc(-27 * var(--u)); border-radius: 50%; border: 3px solid var(--ink); background: rgba(243, 230, 200, 0.72); }
+#tp-stick.run #tp-knob { background: var(--toon-yellow); }
+
+/* 오른손 버튼: 발사를 가운데 두고 엄지가 닿는 둘레에 놓는다. --x, --y 는 화면 오른쪽 아래에서 버튼 중심까지의 거리 */
+.tp-btn {
+  position: absolute; right: calc(var(--x) * var(--u) + var(--sr)); bottom: calc(var(--y) * var(--u) + var(--sb)); width: calc(var(--s, 52) * var(--u)); height: calc(var(--s, 52) * var(--u)); transform: translate(50%, 50%); padding: 0;
+  display: grid; place-content: center; justify-items: center; border-radius: 50%; border: 3px solid var(--ink); outline: 2px solid rgba(243, 230, 200, 0.75); outline-offset: -5px; background: rgba(30, 26, 23, 0.66); color: #fff;
+  font: 400 calc(14 * var(--u))/1.05 var(--toon-font); text-shadow: var(--ink-text-sm); pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.tp-btn i { font-style: normal; font-size: calc(13 * var(--u)); color: var(--toon-yellow); }
+.tp-btn i:empty { display: none; }
+.tp-btn.press { transform: translate(50%, 50%) scale(0.9); background: rgba(255, 200, 21, 0.7); }
+.tp-btn.off { opacity: 0.42; }
+.tp-btn.live { background: var(--toon-yellow); color: var(--ink); text-shadow: none; }
+#mfps-fire { --s: 90; --x: 116; --y: 104; font-size: calc(23 * var(--u)); background: rgba(214, 48, 28, 0.78); }
+#mfps-fire.press { background: rgba(255, 96, 40, 0.92); }
+#mfps-jump { --x: 60; --y: 36; }
+#mfps-dash { --x: 34; --y: 98; }
+#mfps-ads { --x: 60; --y: 162; }
+#mfps-reload { --x: 124; --y: 186; }
+#mfps-frag { --x: 184; --y: 150; }
+#mfps-ult { --x: 200; --y: 88; background: conic-gradient(var(--hc, #ffc815) calc(var(--p, 0) * 1%), rgba(30, 26, 23, 0.7) 0); }
+#mfps-ult.gold { outline-color: var(--toon-yellow); animation: tpReady 0.7s ease-in-out infinite alternate; }
+@keyframes tpReady { to { box-shadow: 0 0 0 5px var(--toon-yellow); } }
+#mfps-heal, #mfps-recon, #mfps-bt, #mfps-shop, #mfps-pause { --s: 44; bottom: auto; transform: none; font-size: calc(12.5 * var(--u)); border-radius: 8px; }
+#mfps-heal.press, #mfps-recon.press, #mfps-bt.press { transform: scale(0.9); }
+#mfps-heal, #mfps-recon, #mfps-bt { top: calc(114 * var(--u) + var(--st)); right: calc(var(--x) * var(--u) + var(--sr)); }
+#mfps-heal { --x: 10; } #mfps-recon { --x: 60; } #mfps-bt { --x: 110; }
+#mfps-bt { background: linear-gradient(0deg, rgba(0, 170, 190, 0.75) calc(var(--p, 0) * 1%), rgba(30, 26, 23, 0.66) 0); }
+#mfps-shop, #mfps-pause { top: calc(10 * var(--u) + var(--st)); }
+#mfps-pause { right: calc(114 * var(--u) + var(--sr)); font-size: calc(19 * var(--u)); } #mfps-shop { right: calc(164 * var(--u) + var(--sr)); }
+
+body:not(.is-desktop).in-game #fps-hud { z-index: 41; } body:not(.is-desktop).in-game #fps-top-bar { pointer-events: none; } /* 아래쪽 총 이름을 누를 수 있게 터치 영역보다 위에 둔다 */
+body:not(.is-desktop).in-game #version-splash, body:not(.is-desktop):has(#fps-pause-overlay.open) #hud-minimap { display: none !important; }
+/* 버튼과 같은 내용을 보여 주던 HUD 는 접고, 남는 것은 위쪽 구석과 아래 가운데로 옮긴다 */
+body:not(.is-desktop).in-game :is(#hero-ult, #fps-utility-bar, #fps-bt-label, #fps-dash-pips, .vitals-track.bt, #btn-open-armory, #btn-exit-fps, #stage-crit) { display: none !important; }
+body:not(.is-desktop).in-game #fps-vitals-panel { left: calc(12px + var(--sl)); top: calc(10px + var(--st)); bottom: auto; width: calc(176 * var(--u)); gap: 4px; transform: none !important; }
+body:not(.is-desktop).in-game #fps-hp-val { font-size: calc(14 * var(--u)); white-space: nowrap; }
+body:not(.is-desktop).in-game .vitals-track.hp { height: 14px; } body:not(.is-desktop).in-game .vitals-track.ap { height: 10px; }
+body:not(.is-desktop).in-game #stage-level { left: calc(12px + var(--sl)); top: calc(77px + var(--st)); bottom: auto; transform: none; }
+body:not(.is-desktop).in-game #stage-lv { font-size: calc(20 * var(--u)); } body:not(.is-desktop).in-game .sl-track { width: calc(100 * var(--u)); height: 11px; }
+body:not(.is-desktop).in-game #hud-wanted { left: calc(12px + var(--sl)); top: calc(76px + var(--st)); transform: scale(0.72); transform-origin: left top; }
+body:not(.is-desktop).in-game #fps-killfeed { top: calc(110px + var(--st)); left: calc(12px + var(--sl)); right: auto; align-items: flex-start; }
+body:not(.is-desktop).in-game .kf-line { font-size: calc(12 * var(--u)); }
+body:not(.is-desktop).in-game :is(#hud-minimap, #hud-minimap.rect-mode) { top: calc(10 * var(--u) + var(--st)) !important; right: calc(10 * var(--u) + var(--sr)) !important; bottom: auto !important; width: calc(96 * var(--u)) !important; height: calc(96 * var(--u)) !important; padding: 0 !important; border-width: 3px !important; z-index: 42; }
+body:not(.is-desktop).in-game #stage-map-hint { right: calc(114 * var(--u) + var(--sr)); top: calc(60 * var(--u) + var(--st)); bottom: auto; font-size: calc(13 * var(--u)); }
+body:not(.is-desktop).in-game #fps-top-bar { top: calc(8px + var(--st)); } body:not(.is-desktop).in-game #fps-target-score { font-size: calc(15 * var(--u)); }
+body:not(.is-desktop).in-game #fps-objective-bar { top: calc(32px + var(--st)); } body:not(.is-desktop).in-game #fps-obj-title { font-size: calc(13 * var(--u)); text-align: center; }
+body:not(.is-desktop).in-game .obj-track { width: calc(150 * var(--u)); }
+body:not(.is-desktop).in-game #stage-boss { top: calc(74px + var(--st)); width: calc(100vw - 460 * var(--u)); }
+body:not(.is-desktop).in-game #stage-boss b { font-size: calc(18 * var(--u)); } body:not(.is-desktop).in-game .sb-track { height: 16px; border-width: 3px; }
+body:not(.is-desktop).in-game #fps-weapon-dock, body:not(.is-desktop).in-game.stage-mode #fps-weapon-dock { left: calc(43% + var(--sl) / 2); right: auto; bottom: calc(8px + var(--sb)); transform: translateX(-50%); align-items: center; gap: 0; z-index: 41; }
+body:not(.is-desktop).in-game #fps-weapon-panel { gap: 10px; align-items: center; }
+body:not(.is-desktop).in-game :is(#fps-weapon-cat, #fps-gun-skills) { display: none; }
+body:not(.is-desktop).in-game #fps-weapon-name { font-size: calc(15 * var(--u)); white-space: nowrap; }
+body:not(.is-desktop).in-game #fps-ammo-cur { font-size: calc(30 * var(--u)); } body:not(.is-desktop).in-game #fps-ammo-max { font-size: calc(15 * var(--u)); }
+body:not(.is-desktop).in-game #fps-weapon-strip { display: flex; gap: 6px; }
+body:not(.is-desktop).in-game .ws-item { display: grid; place-items: center; min-width: calc(58 * var(--u)); height: calc(36 * var(--u)); padding: 0 6px; font: 400 calc(13 * var(--u))/1 var(--toon-font); color: #fff; border: 2px solid rgba(243, 230, 200, 0.5); border-radius: 6px; pointer-events: auto; touch-action: none; }
+body:not(.is-desktop).in-game .ws-item.active { border: 3px solid var(--gc, #ffc815); }
+/* 주울 총 카드: 조준점을 가리지 않게 왼쪽에 띄운다. 카드를 바로 누르면 줍는다 */
+body:not(.is-desktop) #gun-card, body:not(.is-desktop) #gun-card.show { left: auto; right: calc(50% + 34 * var(--u)); top: 49%; width: calc(212 * var(--u)); transform: translateY(-50%); }
+body:not(.is-desktop) #gun-card h4 { font-size: calc(17 * var(--u)); word-break: keep-all; }
+/* 일시정지 창: 낮은 화면에서도 복귀 버튼이 늘 보인다 */
+body:not(.is-desktop) #fps-pause-overlay :is(.pause-card:has(.pause-keys-list), #btn-pause-time, .pause-eyebrow) { display: none; }
+body:not(.is-desktop) #fps-pause-overlay { padding: 8px; overflow-y: auto; }
+body:not(.is-desktop) #fps-pause-overlay .pause-panel { max-height: none; margin: auto; padding: 6px 18px 10px !important; gap: 10px; }
+body:not(.is-desktop) #fps-pause-overlay :is(.pause-header, .pause-card) { margin: 0; padding-top: 6px; padding-bottom: 8px; } body:not(.is-desktop) .pause-title { font-size: 22px; }
+body:not(.is-desktop) #fps-pause-overlay .pause-grid { display: block; margin: 0; }
+body:not(.is-desktop) #fps-pause-overlay .btn-arcade { min-width: 0; width: auto; min-height: 0; padding: 10px 16px !important; font-size: 15px !important; }
+body:not(.is-desktop) #fps-pause-overlay .pause-actions { flex-wrap: wrap; margin: 0; }
+
+@media (orientation: portrait) {
+  body:not(.is-desktop) #gun-card, body:not(.is-desktop) #gun-card.show { left: 50%; right: auto; top: 53%; width: 62vw; transform: translateX(-50%); }
+  #tp-move { top: 60%; } #tp-look { top: 0; bottom: 0; }
+  body:not(.is-desktop).in-game :is(#mfps-pause, #mfps-shop) { top: calc(164 * var(--u) + var(--st)); }
+  body:not(.is-desktop).in-game #mfps-pause { right: calc(10 * var(--u) + var(--sr)); } body:not(.is-desktop).in-game #mfps-shop { right: calc(60 * var(--u) + var(--sr)); }
+  body:not(.is-desktop).in-game #fps-top-bar { left: calc(12px + var(--sl)); top: calc(108px + var(--st)); transform: none; }
+  body:not(.is-desktop).in-game #fps-objective-bar { left: calc(12px + var(--sl)); top: calc(132px + var(--st)); width: 52vw; transform: none; align-items: flex-start; } body:not(.is-desktop).in-game #fps-obj-title { text-align: left; word-break: keep-all; }
+  body:not(.is-desktop).in-game #fps-killfeed { top: calc(236px + var(--st)); }
+  body:not(.is-desktop).in-game #stage-map-hint { top: calc(214 * var(--u) + var(--st)); right: calc(10 * var(--u) + var(--sr)); }
+  body:not(.is-desktop).in-game #stage-boss { top: calc(262px + var(--st)); width: 88vw; }
+  body:not(.is-desktop).in-game #fps-weapon-dock, body:not(.is-desktop).in-game.stage-mode #fps-weapon-dock { left: calc(12px + var(--sl)); bottom: calc(176 * var(--u) + var(--sb)); transform: none; align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { #mfps-ult.gold { animation: none; } }
+body:not(.is-desktop) .pause-slider-row input { min-width: 0; flex: 1 1 0; width: 0; } body:not(.is-desktop) .pause-slider-row { display: flex; align-items: center; gap: 12px; } body:not(.is-desktop) .pause-slider-row b { flex: 0 0 52px; text-align: right; }
+@media (pointer: coarse) and (max-width: 860px), (pointer: coarse) and (max-height: 500px) { .rg b { white-space: normal; word-break: keep-all; overflow: visible; line-height: 1.05; } }

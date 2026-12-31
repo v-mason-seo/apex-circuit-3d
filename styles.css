@@ -3975,32 +3975,6 @@
     #fps-ap-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.14s; }
     #fps-hp-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #b91c1c, #ef4444, #f87171); transition: width 0.14s; }
 
-    /* Mobile FPS Touch Controls (Hidden on Desktop!) */
-    body.is-desktop #mobile-fps-controls { display: none !important; }
-    #mobile-fps-controls { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
-    #mfps-move-pad {
-      position: fixed; left: 22px; bottom: 96px; width: 122px; height: 122px; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center;
-      font-family: 'Orbitron', sans-serif; font-size: 12px; font-weight: 800; color: #cbd5e1;
-      pointer-events: auto; touch-action: none;
-    }
-    #mfps-look-zone {
-      position: fixed; right: 0; top: 80px; width: 52vw; bottom: 160px;
-      pointer-events: auto; touch-action: none;
-    }
-    #mfps-actions {
-      position: fixed; right: 20px; bottom: 106px; display: grid; grid-template-columns: repeat(2, 64px); gap: 10px;
-      pointer-events: auto;
-    }
-    .mfps-btn {
-      height: 52px; border-radius: 16px; border: 1.5px solid rgba(255,255,255,0.28);
-      background: rgba(15,23,42,0.72); color: #f8fafc; font-weight: 800; font-size: 12px;
-      backdrop-filter: blur(8px); touch-action: none;
-    }
-    .mfps-btn.fire { grid-column: span 2; height: 60px; background: rgba(239, 68, 68, 0.78); font-family: 'Orbitron', sans-serif; font-size: 15px; }
-    .mfps-btn.gold { background: rgba(234, 179, 8, 0.78); color: #0f172a; }
-
-
     /* =========================================================
        STRICT IN-GAME ZERO-BACKGROUND UI RULE (NO BOXES / NO FILLS!)
        ========================================================= */
@@ -4011,7 +3985,6 @@
     body.in-game #drive-hud *:not(#boost-bar):not(.boost-slot.filled),
     body.in-game #fps-hud *:not(#fps-hp-bar):not(#fps-ap-bar):not(#fps-bt-bar):not(#fps-obj-fill):not(.recon-hp-fill):not(#fps-damage-vignette):not(#fps-bt-vignette):not(#fps-zone-vignette):not(#fps-flash-overlay):not(#fps-kill-flash):not(#fps-dir-dmg):not(.ch-line):not(.ch-dot):not(.hm-prong):not(.hm-ring),
     body.in-game #touch-controls *,
-    body.in-game #mobile-fps-controls *,
     body.in-game #toast {
       background: transparent !important;
       background-color: transparent !important;
@@ -4048,15 +4021,9 @@
       border: 1px solid rgba(255,255,255,0.45);
       padding: 1px 6px;
     }
-    body.in-game #mobile-fps-controls .mfps-btn,
-    body.in-game #mfps-move-pad,
     body.in-game #touch-controls .touch-btn,
     body.in-game #touch-steer-pad {
       border: 1.5px solid rgba(255,255,255,0.45) !important;
-    }
-    body.in-game #mobile-fps-controls .mfps-btn.fire {
-      border-color: rgba(239,68,68,0.95) !important;
-      color: #fca5a5;
     }
     body.in-game #fps-top-bar .pill-btn {
       border: 1px solid rgba(255,255,255,0.38) !important;
@@ -5161,7 +5128,3 @@
     #mp-hud-round { font-size: 13px; font-weight: 800; color: #38bdf8; }
     #mp-hud-vs { font-size: 22px; font-weight: 900; color: #ffffff; letter-spacing: 0.06em; }
     #mp-hud-mode { font-size: 12px; font-weight: 800; color: #facc15; }
-
-    /* Mobile Pure-FPS 3-Column Utility Action Grid */
-    body.in-game #mfps-actions { grid-template-columns: repeat(3, 58px); gap: 8px; bottom: 88px; }
-    body.in-game #mfps-actions .mfps-btn.fire { grid-column: span 3; }

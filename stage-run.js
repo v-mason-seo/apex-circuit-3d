@@ -130,7 +130,7 @@
       setTimeout(() => { if (S.active && !S.fight) ctx.callout(`STAGE ${STAGE.no}`, STAGE.name, STAGE.goal, ''); }, 1500);
     }
     function stop() { if (!S.active && !document.body.classList.contains('stage-mode')) return; S.active = false; clearHazards(); closePanel(); fps.critChance = 0; document.body.classList.remove('stage-mode'); label(false); }
-    function label(on) { [['btn-open-armory', '가방 [B]', '상점 [B]'], ['btn-pause-armory', '가방 [B]', '무기고 상점 [B]'], ['mfps-shop', '가방', '상점'], ['pause-key-b', '가방 · 캐릭터 (지도는 M)', '전술 무기고 상점']].forEach(([id, a, b]) => { const e = $(id); if (e) e.textContent = on ? a : b; }); }
+    function label(on) { [['btn-open-armory', '가방 [B]', '상점 [B]'], ['btn-pause-armory', '가방 [B]', '무기고 상점 [B]'], ['mfps-shop', '가방', '상점'], ['pause-key-b', '가방 · 캐릭터 (지도는 M)', '전술 무기고 상점']].forEach(([id, a, b]) => { const e = $(id); if (e) e.textContent = window.ApexTouch.on() ? (on ? a : b).replace(/ \[B\]/, '') : on ? a : b; }); }
     const see = z => { if (z) { S.seen.add(z.id); if (!z.isHall && S.rooms[z.id].state === 'clear') arena().markRoom(z.id); } };
     function placeChests() { // 시작 방 상자 하나, 보물방마다 하나
       arena().getRooms().forEach(rm => {
@@ -152,7 +152,7 @@
       if (z && !z.isHall && !S.fight && !S.boss && fps.pos.x > z.x0 + 2.4 && fps.pos.x < z.x1 - 2.4 && fps.pos.z > z.z0 + 2.4 && fps.pos.z < z.z1 - 2.4) enterRoom(z);
       stepFight(dt); stepHazards(dt); objective();
     }
-    function placeLabel() { const e = $('stage-map-hint'), z = S.zone; if (e && z) { const done = !z.isHall && S.rooms[z.id].state === 'clear'; e.innerHTML = `<b class="${done ? 'done' : ''}">${done ? '✔ ' : ''}${z.name}</b> 지도 [M]`; } }
+    function placeLabel() { const e = $('stage-map-hint'), z = S.zone; if (e && z) { const done = !z.isHall && S.rooms[z.id].state === 'clear'; e.innerHTML = `<b class="${done ? 'done' : ''}">${done ? '✔ ' : ''}${z.name}</b>${window.ApexTouch.key(' 지도 [M]')}`; } }
     function objective() {
       const t = $('fps-obj-title'), f = $('fps-obj-fill'); if (!t || !f) return; let txt, p;
       if (S.boss) { txt = `보스를 처치하세요 · ${B.phase}페이즈`; p = 100 * (1 - S.boss.hp / S.boss.maxHp); }
@@ -175,7 +175,7 @@
       const rect = z => [X(z.x0), Z(z.z0), (z.x1 - z.x0) * scale, (z.z1 - z.z0) * scale];
       A.getHalls().filter(seen).forEach(h => { g.fillStyle = HALL_FILL; g.fillRect(...rect(h)); g.strokeStyle = '#b9b2a2'; g.lineWidth = lw * .7; g.beginPath(); if (h.alongX) { g.moveTo(X(h.x0), Z(h.z0)); g.lineTo(X(h.x1), Z(h.z0)); g.moveTo(X(h.x0), Z(h.z1)); g.lineTo(X(h.x1), Z(h.z1)); } else { g.moveTo(X(h.x0), Z(h.z0)); g.lineTo(X(h.x0), Z(h.z1)); g.moveTo(X(h.x1), Z(h.z0)); g.lineTo(X(h.x1), Z(h.z1)); } g.stroke(); });
       A.getRooms().filter(seen).forEach(r => { g.fillStyle = fillOf(r); g.fillRect(...rect(r)); g.fillStyle = 'rgba(0,0,0,.34)'; r.props.forEach(p => g.fillRect(X(p.x0), Z(p.z0), Math.max(1.5, p.w * scale), Math.max(1.5, p.d * scale))); g.strokeStyle = '#f3e6c8'; g.lineWidth = lw; g.strokeRect(...rect(r)); });
-      A.getRooms().filter(r => seen(r) && S.rooms[r.id].state === 'clear').forEach(r => { const q = full ? 15 : 9, x = X(r.cx), y = Z(r.cz); g.lineCap = g.lineJoin = 'round'; [['#0d0b0a', q * .75], ['#4ade80', q * .4]].forEach(([c, w]) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - q, y); g.lineTo(x - q * .25, y + q * .75); g.lineTo(x + q, y - q * .75); g.stroke(); }); g.lineCap = 'butt'; g.lineJoin = 'miter'; });
+      A.getRooms().filter(r => seen(r) && S.rooms[r.id].state === 'clear').forEach(r => { const q = full ? 10 : 6, x = X(r.x1) - q * 1.7, y = Z(r.z1) - q * 1.6; g.lineCap = g.lineJoin = 'round'; [['#0d0b0a', q * .75], ['#4ade80', q * .4]].forEach(([c, w]) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - q, y); g.lineTo(x - q * .25, y + q * .75); g.lineTo(x + q, y - q * .75); g.stroke(); }); g.lineCap = 'butt'; g.lineJoin = 'miter'; });
       if (S.trail.length > 1) { g.strokeStyle = 'rgba(255,200,21,.6)'; g.lineWidth = full ? 3 : 2; g.setLineDash(full ? [7, 6] : [4, 4]); g.beginPath(); S.trail.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.lineTo(X(fps.pos.x), Z(fps.pos.z)); g.stroke(); g.setLineDash([]); }
       A.getDoors().forEach(o => { const rm = A.getRooms()[o.roomId]; if (!seen(rm) && !S.seen.has(o.hallId)) return; g.strokeStyle = o.locked ? '#ff3b1f' : (o.boss ? '#ff3b1f' : (o.prize ? '#ffc815' : (o.elite ? '#c04dff' : '#38e8c0'))); g.lineWidth = lw * 1.5; g.beginPath(); if (o.alongX) { g.moveTo(X(o.x), Z(o.z - 2.1)); g.lineTo(X(o.x), Z(o.z + 2.1)); } else { g.moveTo(X(o.x - 2.1), Z(o.z)); g.lineTo(X(o.x + 2.1), Z(o.z)); } g.stroke(); });
       const zoneSeen = p => { const z = A.getZoneAt(p.x, p.z); return z && seen(z); }, k = full ? 1.5 : 1;
@@ -184,20 +184,30 @@
       loot.drops.forEach(d => { if (!zoneSeen(d.pos)) return; g.fillStyle = GRADES[d.gun.grade].css; g.save(); g.translate(X(d.pos.x), Z(d.pos.z)); g.rotate(Math.PI / 4); g.fillRect(-3.2 * k, -3.2 * k, 6.4 * k, 6.4 * k); g.restore(); });
       enemies.forEach(e => { if (!e.alive || !zoneSeen(e.pos)) return; g.fillStyle = e.isBoss ? '#ff3b1f' : (e.isHvt ? '#ffc815' : '#ff5a4a'); g.strokeStyle = '#0d0b0a'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(e.pos.x), Z(e.pos.z), (e.isBoss ? 7 : 3.4) * k, 0, 7); g.fill(); g.stroke(); });
       if (full) { g.font = "20px 'Black Han Sans','Bangers',sans-serif"; g.textAlign = 'center'; g.lineJoin = 'round'; A.getRooms().filter(seen).forEach(r => { g.lineWidth = 5; g.strokeStyle = '#0d0b0a'; g.fillStyle = S.rooms[r.id].state === 'clear' ? '#f3e6c8' : '#ff9a7a'; g.strokeText(r.name, X(r.cx), Z(r.z0) + 24); g.fillText(r.name, X(r.cx), Z(r.z0) + 24); }); }
-      g.translate(X(fps.pos.x), Z(fps.pos.z)); g.rotate(-fps.yaw); g.fillStyle = 'rgba(76,201,255,.25)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 26 * k, -Math.PI / 2 - .55, -Math.PI / 2 + .55); g.fill(); g.fillStyle = '#4cc9ff'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -9 * k); g.lineTo(6.5 * k, 7 * k); g.lineTo(0, 3.6 * k); g.lineTo(-6.5 * k, 7 * k); g.closePath(); g.fill(); g.stroke(); g.restore();
+      drawMe(g, X(fps.pos.x), Z(fps.pos.z), full); g.restore();
+    }
+    // 현재 위치. 글자는 시야를 가리지 않게 바라보는 반대쪽에 적는다. 방 색이 무엇이든 보이도록 검은 테두리와 퍼지는 흰 고리를 두르고, 다른 표시보다 나중에 그린다
+    function drawMe(g, x, y, full) {
+      const k = full ? 1.7 : 1.35, t = full ? 0.3 : (performance.now() % 1400) / 1400; g.save(); g.translate(x, y); g.lineJoin = 'round';
+      g.beginPath(); g.arc(0, 0, (11 + t * 13) * k, 0, 7); g.globalAlpha = 1 - t; g.lineWidth = 5; g.strokeStyle = '#0d0b0a'; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); g.globalAlpha = 1;
+      g.save(); g.rotate(-fps.yaw); g.fillStyle = 'rgba(255,255,255,.34)'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 30 * k, -Math.PI / 2 - .55, -Math.PI / 2 + .55); g.fill();
+      g.beginPath(); g.moveTo(0, -14 * k); g.lineTo(7.5 * k, 8 * k); g.lineTo(0, 3 * k); g.lineTo(-7.5 * k, 8 * k); g.closePath(); g.lineWidth = 8; g.strokeStyle = '#0d0b0a'; g.stroke(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#1fb4ff'; g.fill(); g.restore();
+      if (full) { const y = Math.cos(fps.yaw) > 0 ? 38 : -30; g.font = "17px 'Black Han Sans','Bangers',sans-serif"; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = '#0d0b0a'; g.strokeText('현재 위치', 0, y); g.fillStyle = '#7fd8ff'; g.fillText('현재 위치', 0, y); }
+      g.restore();
     }
     const drawMini = (g, W, H) => drawMap(g, W, H, { cx: fps.pos.x, cz: fps.pos.z, scale: W / 74, full: false });
 
     /* ------------------------------ 지도·가방 창 ------------------------------ */
     function gunHtml(it, i) {
-      if (!it) return `<div class="sp-gun empty"><i>${i + 1}</i><h4>빈 칸</h4><p>바닥에 떨어진 총을 <kbd>E</kbd> 로 주우세요</p></div>`;
+      if (!it) return `<div class="sp-gun empty"><i>${i + 1}</i><h4>빈 칸</h4><p>${window.ApexTouch.on() ? '바닥에 떨어진 총에 다가가 카드를 누르세요' : '바닥에 떨어진 총을 <kbd>E</kbd> 로 주우세요'}</p></div>`;
       const G = GRADES[it.gun.grade], w = catalog[it.wId], parts = partNames(it.gun);
       return `<button type="button" class="sp-gun${i === S.cur && !fps.meleeOut ? ' on' : ''}" data-slot="${i}" style="--gc:${G.css}"><i>${i + 1}</i><h4>${gunName(it.gun, w.name)}</h4><p>${G.name} · ${w.catLabel} · 피해 ${Math.round(w.damage * G.dmg)}${w.pellets > 1 ? `×${w.pellets}` : ''}</p><ul>${it.gun.skills.map(s => `<li>${BY_ID[s].icon} <b>${BY_ID[s].name}</b> ${BY_ID[s].desc}</li>`).join('')}${parts.length ? `<li>🔧 ${parts.join(', ')}</li>` : ''}</ul></button>`;
     }
     function drawPanel() {
       if (!S.panel) return; if (S.view === 'bag') { drawBag(); return; } const cv = $('stage-map-canvas'), r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.max(200, Math.round(r.width * dpr)); cv.height = Math.max(200, Math.round(r.height * dpr));
       const A = arena(), zs = A.getRooms().concat(A.getHalls()).filter(z => S.seen.has(z.id)), x0 = Math.min(...zs.map(z => z.x0)), x1 = Math.max(...zs.map(z => z.x1)), z0 = Math.min(...zs.map(z => z.z0)), z1 = Math.max(...zs.map(z => z.z1)); // 가 본 범위에만 맞춰, 남은 크기를 짐작하지 못하게 한다
-      drawMap(cv.getContext('2d'), cv.width, cv.height, { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, scale: Math.min(7 * dpr, cv.width / (x1 - x0 + 14), (cv.height - 90 * dpr) / (z1 - z0 + 6)), full: true });
+      const g = cv.getContext('2d'), w = cv.width / dpr, h = cv.height / dpr; g.scale(dpr, dpr); // 고해상도 화면에서도 글자와 표시가 같은 크기로 보인다
+      drawMap(g, w, h, { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, scale: Math.min(7, w / (x1 - x0 + 14), (h - 90) / (z1 - z0 + 6)), full: true });
     }
     function drawBag() {
       $('sp-stats').innerHTML = [['레벨', `LV.${S.level}`], ['경험치', `${S.xp} / ${LEVEL.need(S.level)}`], ['체력', `${Math.ceil(fps.hp)} / ${fps.maxHp}`], ['치명타 확률', pct(fps.critChance)], ['치명타 피해', `×${fps.critMult.toFixed(2)}`], ['처치', `${fps.kills}`]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');

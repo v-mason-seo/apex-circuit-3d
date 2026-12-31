@@ -212,7 +212,8 @@ body.in-game #fps-weapon-name { color: var(--gc, #fff) !important; }
 @media (max-height: 500px) { #gun-card { left: 50%; top: 34%; width: 230px; padding: 7px 10px; } #gun-card h4 { font-size: 19px; } #gun-card li { padding: 2px 0; } #gun-card li i, #gun-card .gc-have { display: none; } #gun-card li span { grid-row: auto; font-size: 14px; } #gun-card .gc-key { margin-top: 4px; font-size: 15px; } }
 
 /* ---- 스테이지 모드: 오른쪽 아래 지도, 레벨, 보스 체력, 지도·가방 창 (stage-run.js) ---- */
-.map-kind-btn[data-kind="stage"] { grid-column: 1 / -1; font-size: 17px !important; }
+.map-kind-btn[data-kind="stage"] { font-size: 16px !important; line-height: 1.2; word-break: keep-all; }
+.map-kind-btn small { display: block; font-size: 12px; opacity: 0.8; }
 .howto-grid-6 { max-height: calc(100vh - 230px); overflow-y: auto; }
 .dmg-float.lucky { color: #ff5ad0; font-size: 44px; }
 #stage-hud, #stage-panel { display: none; }
@@ -269,9 +270,7 @@ button.sp-gun { cursor: pointer; }
 @media (max-width: 860px), (max-height: 500px) {
   body.in-game.stage-mode #hud-minimap, body.in-game.stage-mode #hud-minimap.rect-mode { width: 104px !important; height: 104px !important; right: 10px !important; bottom: 10px !important; border-width: 3px !important; z-index: 41; }
   #stage-map-hint { display: none; }
-  body:not(.is-desktop).in-game.stage-mode #mfps-actions { right: 126px; bottom: 12px; }
   body.in-game.stage-mode #fps-weapon-dock { right: 128px; }
-  body:not(.is-desktop).in-game.stage-mode #fps-weapon-dock { right: 14px; bottom: 124px; }
   #stage-level { left: 14px; bottom: auto; top: 12px; } #stage-lv { font-size: 22px; }
   #stage-boss { top: 78px; }
   #stage-panel { padding: 10px; gap: 10px; } .sp-side { width: 44vw; }

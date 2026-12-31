@@ -2,7 +2,10 @@
    STAGES — 스테이지 목록
    - 스테이지 하나 = stages/stage-NN.js 파일 하나. 파일 안에서 ApexStages.add({...}) 로 등록한다.
    - 새 스테이지: stage-01.js 를 복사해 값을 바꾸고, index.html 에 <script> 한 줄을 더한 뒤 node tools/check-stages.mjs 로 검사한다.
+   - 종류는 세 가지: 건물을 걸어서 돌파하는 스테이지(stage-01.js), 지프 화물칸에서 쏘는 스테이지(type: 'ride', stage-02.js), 미니카 레이싱(type: 'race', stage-03.js).
    - 쓸 수 있는 값: 방 테마는 dungeon-map.js 의 THEMES, 적은 stage-run.js 의 FOES, 보스 공격은 boss-fight.js 의 PATTERNS.
+     지프 스테이지는 적이 ride-run.js 의 FOES, 보스 공격이 ride-boss.js 의 PATTERNS, 아이템이 ride-guns.js 의 ITEMS.
+     레이싱 스테이지는 트랙을 track 에 적고, 차량 능력치는 race-cars.js 에서 바꾼다.
    ========================================================================= */
 (() => {
   'use strict';

@@ -191,6 +191,8 @@
       // Mobile virtual input
       touchMoveX: 0,
       touchMoveZ: 0,
+      touchRun: false,  // 이동 스틱을 끝까지 밀었다
+      touchFire: false, // 발사 버튼을 누르고 있다. 단발 총도 이어서 쏜다
 
       combo: 0,
       comboTimer: 0,
@@ -1285,6 +1287,14 @@
       }
       return window.ApexHumanRig.createHumanRig({ isPlayer: false, role });
     }
+    // 종류 이름으로 적 하나를 만든다 (ride-run.js). 모델을 아직 못 받았으면 null
+    function variantsOf(kind) { return enemyModels.cfg ? Object.entries(enemyModels.cfg.roles).flatMap(([role, r]) => (r.variants || []).filter(v => v.kind === kind && (demonOf(v) || enemyModels.templates[v.model])).map(v => [role, v])) : []; }
+    function makeRigOf(kind) {
+      const list = variantsOf(kind); if (!list.length) return null;
+      variantTurn[kind] = (variantTurn[kind] || 0) + 1; const [role, v] = list[variantTurn[kind] % list.length], demon = demonOf(v);
+      if (demon) return window.ApexDemonRig.createDemon(demon, { scale: v.scale || 1, tint: v.tint });
+      try { return window.ApexEnemyRig.createEnemy(enemyModels.templates[v.model], { role, tint: v.tint, scale: v.scale, mask: v.mask, melee: v.melee }); } catch (err) { console.warn('[적 모델] 생성 실패:', err); return null; }
+    }
     function disposeEnemyRig(rig) {
       if (rig.isGlb) { rig.dispose(); return; }
       if (rig.root.parent) rig.root.parent.remove(rig.root);
@@ -1434,9 +1444,11 @@
       if (slot.laserBeam) slot.laserBeam.visible = false;
     }
 
+    // 도시 맵의 적·표적·상자를 깔지 않는 곳: 건물 스테이지와 지프 스테이지
+    const bareArena = () => !!(arenaSystem && (arenaSystem.isStage || arenaSystem.isRide));
     function populateWorldBots() {
       worldBots.length = 0;
-      if (arenaSystem && arenaSystem.isStage) return; // 스테이지는 방에 들어갈 때 stage-run.js 가 적을 부른다
+      if (bareArena()) return; // 스테이지는 방에 들어갈 때 stage-run.js 가 적을 부른다
       const roles = ['assault', 'assault', 'assault', 'rusher', 'rusher', 'sniper', 'heavy'];
       let seed = 1337;
       const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -1811,6 +1823,7 @@
     ];
 
     function placeGunChests() {
+      if (arenaSystem && arenaSystem.isRide) return;
       if (arenaSystem && arenaSystem.isStage) { stage.placeChests(); return; }
       if (arenaSystem && arenaSystem.isSector8) {
         const sp = arenaSystem.getPlayerSpawn(), h = sp.heading;
@@ -1834,7 +1847,7 @@
       supplyDrops.length = 0; loot.clear(); enemyAI.clear();
 
       // 1) Interactive Targets around Arena (Urban Warzone only — Sector-8 has its own 8 bespoke rooms!)
-      const isStageMap = !!(arenaSystem && arenaSystem.isStage);
+      const isStageMap = bareArena();
       if (!isStageMap && (!arenaSystem || !arenaSystem.isSector8)) {
         for (let i = -2; i <= 2; i++) addTarget('bullseye', i * 4.5, 0, -44, 0);
         for (let i = -1; i <= 1; i++) addTarget('steel', i * 6.0, 0, -54, 0);
@@ -1853,6 +1866,7 @@
       breachOp.siteIdx = 0;
       breachOp.progress = 0;
       populateWorldBots();
+      if (arenaSystem && arenaSystem.isRide) { if (breachOp.beaconGrp) breachOp.beaconGrp.visible = false; return; } // 지프 스테이지의 적은 ride-run.js 가 따로 만든다
       const poolRoles = ['assault', 'rusher', 'sniper', 'heavy'];
       for (let i = 0; i < MAX_ACTIVE_3D_BOTS; i++) {
         createPooledRigSlot(poolRoles[i % poolRoles.length]);
@@ -3578,7 +3592,7 @@
 
       const hud = document.getElementById('fps-hud'); if (hud) hud.classList.remove('visible');
       const scope = document.getElementById('fps-sniper-scope'); if (scope) scope.classList.remove('active');
-      closeArmory();
+      closeArmory(); closePauseMenu(true);
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     }
 
@@ -3610,6 +3624,7 @@
 
     function requestLock() {
       const el = document.getElementById('canvas-container');
+      if (window.ApexTouch.on()) return; // 휴대폰에는 마우스를 가둘 일이 없다
       if (el && el.requestPointerLock && !fps.armoryOpen && !fps.paused) { try { el.requestPointerLock(); } catch (e) {} }
     }
 
@@ -3635,7 +3650,7 @@
 
     window.addEventListener('mousedown', e => {
       if (!fps.active || fps.armoryOpen || fps.paused || fps.deathCineTimer > 0) return;
-      if (e.target && e.target.closest && e.target.closest('#fps-armory, #stage-panel, #hud-minimap, #fps-pause-overlay, #match-result-overlay, #global-utils, #mobile-fps-controls, button')) return;
+      if (e.target && e.target.closest && e.target.closest('#fps-armory, #stage-panel, #hud-minimap, #fps-pause-overlay, #match-result-overlay, #global-utils, #touch-pad, button')) return;
       if (!fps.pointerLocked) { requestLock(); return; }
       if (e.button === 0) { fps.mouseDown = true; triggerFire(true); }
       else if (e.button === 2) { fps.ads = true; if (sfx) sfx.playAimSfx(true); }
@@ -3947,7 +3962,7 @@
       if (comboEl) comboEl.style.opacity = '0';
       if (hpBar) hpBar.style.width = `${Math.max(0, Math.min(100, (fps.hp / fps.maxHp) * 100))}%`;
       if (apBar) apBar.style.width = `${Math.max(0, Math.min(100, (fps.armor / fps.maxArmor) * 100))}%`;
-      if (hpVal) hpVal.textContent = `HP ${Math.ceil(fps.hp)}${stage.active || fps.hpMul > 1 ? `/${fps.maxHp}` : ''} · AP ${Math.ceil(fps.armor)} · [H] 구급 ${fps.medkits}`;
+      if (hpVal) hpVal.textContent = `HP ${Math.ceil(fps.hp)}${stage.active || fps.hpMul > 1 ? `/${fps.maxHp}` : ''} · AP ${Math.ceil(fps.armor)} · ${window.ApexTouch.key('[H] ')}구급 ${fps.medkits}`;
 
       const btBar = document.getElementById('fps-bt-bar');
       const btLabel = document.getElementById('fps-bt-label');
@@ -3966,14 +3981,14 @@
       // Compact Zero-Background Owned Weapon Slot Strip ([1] M9A3  [2] M4A1 ...)
       const stripEl = document.getElementById('fps-weapon-strip');
       if (stripEl) {
-        const shortNames = ['M9A3', 'M4A1', 'M870', 'BARRETT', 'RPG-7'];
+        const shortNames = ['M9A3', 'M4A1', 'M870', 'BARRETT', 'RPG-7'], tag = k => window.ApexTouch.key(`<b>[${k}]</b>`);
         stripEl.innerHTML = stage.active ? Array.from({ length: stage.STAGE.bag }, (_, i) => {
           const it = stage.S.bag[i];
-          return `<span class="ws-item${i === stage.S.cur && !fps.meleeOut ? ' active' : ''}" style="--gc:${it ? GRADES[it.gun.grade].css : '#8b8478'}"><b>[${i + 1}]</b>${it ? shortNames[it.wId] : '빈 칸'}</span>`;
+          return `<span class="ws-item${i === stage.S.cur && !fps.meleeOut ? ' active' : ''}" data-slot="${i}" style="--gc:${it ? GRADES[it.gun.grade].css : '#8b8478'}">${tag(i + 1)}${it ? shortNames[it.wId] : '빈 칸'}</span>`;
         }).join('') : Array.from(fps.ownedWeapons).sort((a, b) => a - b).map(id => {
-          return `<span class="ws-item${id === wId && !fps.meleeOut ? ' active' : ''}" style="--gc:${duel ? '#ffffff' : GRADES[fps.guns[id].grade].css}"><b>[${id + 1}]</b>${shortNames[id] || weaponsHD.WEAPON_CATALOG[id].catLabel}</span>`;
+          return `<span class="ws-item${id === wId && !fps.meleeOut ? ' active' : ''}" data-slot="${id}" style="--gc:${duel ? '#ffffff' : GRADES[fps.guns[id].grade].css}">${tag(id + 1)}${shortNames[id] || weaponsHD.WEAPON_CATALOG[id].catLabel}</span>`;
         }).join('');
-        stripEl.innerHTML += `<span class="ws-item${fps.meleeOut ? ' active' : ''}" style="--gc:#ffffff"><b>[${stage.active ? stage.STAGE.bag + 1 : 'F'}]</b>나이프</span>`;
+        stripEl.innerHTML += `<span class="ws-item${fps.meleeOut ? ' active' : ''}" data-slot="knife" style="--gc:#ffffff">${tag(stage.active ? stage.STAGE.bag + 1 : 'F')}나이프</span>`;
       }
 
       // Update 2-Utility Bottom Hotbar (Frag + Recon ONLY!)
@@ -3986,6 +4001,7 @@
         el.classList.toggle('empty', cnt <= 0);
         if (iEl) iEl.textContent = String(cnt);
       });
+      window.ApexTouch.sync(fps);
     }
 
     const _segRay = new THREE.Raycaster();
@@ -5157,7 +5173,7 @@
       const targetEye = (fps.crouch || fps.slideTimer > 0) ? 0.96 : 1.72;
       fps.eyeHeight += (targetEye - fps.eyeHeight) * Math.min(1, pDt * 14);
 
-      const moveSpeed = fps.crouch ? 4.8 : (keys.drift ? 14.5 : (fps.ads ? 5.4 : 9.4)) * fps.speedMul;
+      const moveSpeed = fps.crouch ? 4.8 : (keys.drift || (fps.touchRun && !fps.ads) ? 14.5 : (fps.ads ? 5.4 : 9.4)) * fps.speedMul;
       const fwdX = -Math.sin(fps.yaw), fwdZ = -Math.cos(fps.yaw);
       const rgtX =  Math.cos(fps.yaw), rgtZ = -Math.sin(fps.yaw);
       let mx = 0, mz = 0;
@@ -5400,7 +5416,7 @@
         }
       } else {
         if (rlRing) rlRing.classList.remove('active');
-        if (fps.mouseDown && !fps.armoryOpen && !fps.paused && !isDyingCam) triggerFire(false);
+        if (fps.mouseDown && !fps.armoryOpen && !fps.paused && !isDyingCam) triggerFire(fps.touchFire);
       }
 
       if (fps.pumpCycleTimer > 0 && currentVM && currentVM.anim.pump && !fps.reloading) {
@@ -5707,6 +5723,7 @@
       buyUtility,
       spawnBossReinforcements,
       loadEnemyModels, warmTargets,
+      sfx, playFxSound, heardAt, makeRigOf, hasRigOf: kind => variantsOf(kind).length > 0,
       setEnemyQuality,
       getObjectiveSite: () => ((fps.pvpDuelMode || (arenaSystem && (arenaSystem.isSector8 || arenaSystem.isStage))) ? null : BREACH_SITES[breachOp.siteIdx % BREACH_SITES.length]),
       toggleThirdPerson,
@@ -5761,14 +5778,15 @@
           shrapnel.push({ mesh: deb, vel: v, life: 0.8 + Math.random() * 0.4 });
         }
       },
-      setTouchMove: (x, z) => { fps.touchMoveX = x; fps.touchMoveZ = z; },
+      setTouchMove: (x, z, run = false) => { fps.touchMoveX = x; fps.touchMoveZ = z; fps.touchRun = run; },
       addTouchLook: (dx, dy) => {
-        if (!fps.active || fps.armoryOpen) return;
-        fps.yaw -= dx * 0.0055;
-        fps.pitch = Math.max(-1.38, Math.min(1.38, fps.pitch - dy * 0.0055));
+        if (!fps.active || fps.armoryOpen || fps.paused || fps.deathCineTimer > 0) return;
+        const k = (fps.ads ? 0.0032 : 0.0055) * fps.mouseSens;
+        fps.yaw -= dx * k;
+        fps.pitch = Math.max(-1.38, Math.min(1.38, fps.pitch - dy * k));
       },
-      setTouchFire: (down) => { fps.mouseDown = down; if (down) triggerFire(true); },
-      toggleAds: () => { fps.ads = !fps.ads; },
+      setTouchFire: (down) => { fps.mouseDown = fps.touchFire = down; if (down) triggerFire(true); },
+      toggleAds: () => { if (fps.armoryOpen || fps.paused || fps.meleeOut) return; fps.ads = !fps.ads; if (sfx) sfx.playAimSfx(fps.ads); updateFPSHud(); },
       getRadarData: () => ({ active: fps.active, pos: fps.pos, yaw: fps.yaw, enemies, worldBots, drops: loot.drops.concat(loot.chests), supplies: supplyDrops }),
       getSector8State: () => sector8State,
       completeRoomMission,
