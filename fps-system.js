@@ -1107,7 +1107,8 @@
       zap: ['sawtooth', 1900, 240, 0.13, 0.10], freeze: ['triangle', 2400, 700, 0.30, 0.14], shatter: ['noise', 5200, 1400, 0.28, 0.20], ping: ['triangle', 2600, 1500, 0.10, 0.12],
       hole: ['sine', 60, 210, 0.60, 0.28], nova: ['sine', 420, 50, 0.45, 0.32], boom: ['noise', 900, 90, 0.32, 0.30], chest: ['square', 330, 990, 0.30, 0.08],
       orb: ['sawtooth', 520, 130, 0.24, 0.12], slash: ['noise', 2800, 700, 0.14, 0.16], charge: ['sawtooth', 90, 210, 0.45, 0.20], growl: ['sawtooth', 130, 58, 0.40, 0.18], fuse: ['square', 700, 1500, 0.40, 0.08],
-      level: ['triangle', 520, 1560, 0.55, 0.22], lock: ['sawtooth', 150, 45, 0.45, 0.26], unlock: ['square', 260, 780, 0.32, 0.08], roar: ['sawtooth', 120, 34, 1.30, 0.42], spawn: ['noise', 1500, 160, 0.45, 0.20]
+      level: ['triangle', 520, 1560, 0.55, 0.22], lock: ['sawtooth', 150, 45, 0.45, 0.26], unlock: ['square', 260, 780, 0.32, 0.08], roar: ['sawtooth', 120, 34, 1.30, 0.42], spawn: ['noise', 1500, 160, 0.45, 0.20],
+      deny: ['square', 220, 140, 0.12, 0.10], aim: ['triangle', 2600, 2600, 0.10, 0.10], cannon: ['sawtooth', 70, 420, 2.60, 0.16], beam: ['noise', 1800, 80, 1.10, 0.40], page: ['noise', 3000, 900, 0.12, 0.06]
     };
     const fxSoundAt = {};
     function playFxSound(name, dist = 0, pos = null) {

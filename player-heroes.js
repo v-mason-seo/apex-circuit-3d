@@ -95,7 +95,7 @@
 
     function activate() {
       if (!canUse() || fps.ultT > 0 || fps.pvpDuelMode) return false;
-      if (fps.ult < 100) { ctx.sound('ping'); shown = ''; const el = $('hero-ult'); if (el) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); } return false; }
+      if (fps.ult < 100) { ctx.sound('deny'); shown = ''; const el = $('hero-ult'); if (el) { el.classList.remove('deny'); void el.offsetWidth; el.classList.add('deny'); } return false; }
       const u = hero.ult, foot = fps.pos.clone(); foot.y -= fps.eyeHeight - 0.15;
       fps.ult = 0; fps.ultT = u.time; fps.fovKick = 12; fps.camShake = Math.min(0.3, fps.camShake + 0.12);
       if (hero.id === 'east') {

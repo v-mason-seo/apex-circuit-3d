@@ -74,5 +74,18 @@ for (const s of box.ApexStages.list()) {
     if (L.rooms.some(r => r.free.length < 40 || !r.doors.length)) bad(`시드 ${seed}: 들어갈 수 없는 방이 있습니다`);
   }
 }
+// 이야기 대본(stages/story.js): 인물, 이름 카드, 장면과 카메라, 무전 이름
+vm.runInContext(read('stages/story.js'), box, { filename: 'stages/story.js' });
+{
+  const D = box.ApexStoryData, src = read('story-scenes.js'), body = src.slice(src.indexOf('const SCENES = {'), src.indexOf('진행 ---')), marks = [...body.matchAll(/^      (\w+)(?:\(\) \{|: Object)/gm)], VIEWS = {};
+  marks.forEach((m, i) => { VIEWS[m[1]] = [...body.slice(m.index, marks[i + 1] ? marks[i + 1].index : undefined).matchAll(/(\w+): \{ from:/g)].map(v => v[1]); });
+  const cues = ['stage-run.js', 'race-run.js'].flatMap(f => [...read(f).matchAll(/ApexStory\.cue\(([^)]*)\)/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].map(v => v[1])));
+  Object.entries(D.stages).forEach(([no, s]) => {
+    const bad = m => errors.push(`이야기 ${no}장: ${m}`), st = box.ApexStages.get(+no); if (!st) { bad('같은 번호의 스테이지가 없습니다'); return; }
+    const say = ([w, t]) => { if (!['narr', 'me', 'pal'].includes(w) && !D.cast[w]) bad(`모르는 인물 "${w}"`); if (typeof t !== 'string' && !(t && t.east && t.west)) bad(`${w} 의 대사에 east 나 west 가 없습니다`); };
+    [...s.intro, ...s.outro, ...(s.boss ? [s.boss] : [])].forEach(q => { if (!VIEWS[q.scene]) bad(`모르는 장면 "${q.scene}"`); else if (!VIEWS[q.scene].includes(q.view)) bad(`장면 ${q.scene} 에 카메라 "${q.view}" 가 없습니다`); if (q.card && !['me', 'pal'].includes(q.card) && !D.cards[q.card]) bad(`모르는 이름 카드 "${q.card}"`); if (q !== s.boss && !(q.lines || []).length) bad(`장면 ${q.scene} 에 대사가 없습니다`); (q.lines || []).forEach(say); });
+    Object.entries(s.radio || {}).forEach(([k, line]) => { say(line); if (st.type === 'ride' ? !(/^leg\d+$/.test(k) && st.legs[+k.slice(3)]) : !cues.includes(k)) bad(`부르는 곳이 없는 무전 "${k}"`); });
+  });
+}
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
 console.log(`스테이지 ${files.length}개 이상 없음 (건물 스테이지는 맵 300개씩 생성, 레이싱은 차 5종 한 바퀴 주행과 상대끼리의 경주 확인)`);

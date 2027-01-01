@@ -65,7 +65,7 @@
 
     const events = window.ApexRideEvents.createEvents({
       root, fx, map, launch, core, sound, callout, at: (...a) => at(...a), shake: n => { S.shake = Math.max(S.shake, n); }, drop: (p, k) => dropItem(p, k), score: n => addScore(n), float: (...a) => float(...a), blast: (p, r, n) => blast(p, r, n, true),
-      audio: () => { const ctx = deps.sound.on() && deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); return ctx && out ? { ctx, out } : null; },
+      audio: () => { const ctx = deps.sound.on() && deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); return ctx && out ? { ctx, out } : null; }, bed: (slot, name, o) => !!(deps.sound.on() && deps.sound.sfx && deps.sound.sfx.bed && deps.sound.sfx.bed(slot, name, o)),
       crush: (s, half, n) => { const was = S.kills; foes.slice().forEach(f => { if (f.alive && Math.abs(S.s + f.ds - s) < half) hitFoe(f, n, false, f.head.clone(), true); }); return S.kills - was; }
     });
 
@@ -77,10 +77,15 @@
     }
     function engineOn() {
       if (engine || !deps.sound.on()) return; const ctx = deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); if (!ctx || !out) return;
+      const real = deps.sound.sfx.engine && deps.sound.sfx.engine([['jeep_lo', 1150], ['jeep_hi', 2700]]); if (real) { engine = { ctx, real }; return; }
       const g = ctx.createGain(), f = ctx.createBiquadFilter(), a = ctx.createOscillator(), b = ctx.createOscillator(); g.gain.value = 0; f.type = 'lowpass'; f.frequency.value = 260; a.type = 'sawtooth'; b.type = 'square'; a.connect(f); b.connect(f); f.connect(g); g.connect(out); a.start(); b.start(); engine = { ctx, g, f, a, b };
     }
-    function engineOff() { events.quiet(); if (!engine) return; const { ctx, g, a, b } = engine, t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.05); a.stop(t + 0.3); b.stop(t + 0.3); engine = null; }
-    function engineStep() { if (!deps.sound.on()) { engineOff(); return; } engineOn(); if (!engine) return; const t = engine.ctx.currentTime, k = S.speed / 12, hz = 34 + k * 30 + Math.sin(S.time * 5) * 1.5; engine.a.frequency.setTargetAtTime(hz, t, 0.08); engine.b.frequency.setTargetAtTime(hz * 0.5, t, 0.08); engine.f.frequency.setTargetAtTime(200 + k * 260, t, 0.1); engine.g.gain.setTargetAtTime(0.05 + k * 0.045, t, 0.1); }
+    function engineOff() { events.quiet(); if (!engine) return; if (engine.real) { engine.real.stop(); engine = null; return; } const { ctx, g, a, b } = engine, t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.05); a.stop(t + 0.3); b.stop(t + 0.3); engine = null; }
+    function engineStep() { if (!deps.sound.on()) { engineOff(); return; } engineOn(); if (!engine) return; if (engine.real) { // 속도에 따라 회전수가 오르고, 가속할 때 소리가 밝아진다. 바람 소리도 속도를 따른다
+        const k = S.speed / 12, up = clamp((S.speed - (engine.was || 0)) * 6, 0, 1); engine.was = S.speed; engine.up = (engine.up || 0) * 0.94 + up * 0.06;
+        engine.real.set(950 + k * 1500 + engine.up * 500 + Math.sin(S.time * 5) * 25 + Math.sin(S.time * 1.7) * 60, 0.20 + k * 0.16 + engine.up * 0.1, 1100 + k * 2200 + engine.up * 2500, 0.12); deps.sound.sfx.bed('air', 'wind', { gain: 0.15 + k * 0.45, rate: 1.1 + k * 0.4 }); return;
+      }
+      const t = engine.ctx.currentTime, k = S.speed / 12, hz = 34 + k * 30 + Math.sin(S.time * 5) * 1.5; engine.a.frequency.setTargetAtTime(hz, t, 0.08); engine.b.frequency.setTargetAtTime(hz * 0.5, t, 0.08); engine.f.frequency.setTargetAtTime(200 + k * 260, t, 0.1); engine.g.gain.setTargetAtTime(0.05 + k * 0.045, t, 0.1); }
 
     /* ------------------------------ 시작과 끝 ------------------------------ */
     function buildHud() {
@@ -199,7 +204,7 @@
       if (boss.B.active) { ds = rnd(8, 13) * side; d = rnd(17, 22); } else d = clamp(d, -edgeAt(ds), edgeAt(ds)); // 보스는 늘 오른쪽에 있으므로, 보스를 볼 때 그 양옆이 되는 곳에서 나온다
       const slot = rigOf(kind), rig = slot.rig, f = { kind, K, slot, rig, ds, d, y: K.y ? K.y + rnd(-0.3, 1) : 0, hp: K.hp, maxHp: K.hp, alive: true, t: 0, cd: K.cd ? rnd(0.8, 2) : 0, atk: 0, lock: 0, flinch: 0, flash: 0, yaw: 0, spd: 0, seed: Math.random() * 9, keepD: rnd(2.5, 6.5) * side, keepS: rnd(0.75, 1) * (boss.B.active ? side : 1), flank, passed: false, pos: V(), head: V(), st: (rig.stature || 1) * (K.scale || 1), hitN: 0 };
       rig.reset(); rig.root.visible = true; rig.root.rotation.set(0, 0, 0); at(ds, d, f.y, f.pos); rig.root.position.copy(f.pos); f.yaw = Math.atan2(core.x - f.pos.x, core.z - f.pos.z); rig.root.rotation.y = f.yaw; rig.setPose('run', { speed: 5 }); rig.update(0.016, camera, frustum); rig.root.updateMatrixWorld(true); rig.headMesh.getWorldPosition(f.head); foes.push(f);
-      if (flank) { _a.copy(f.pos).setY(1); fx.dust(_a, 0xb0a490); if (S.time > S.flankT) { S.flankT = S.time + 1.2; sound('ping', f.pos); } } return f;
+      if (flank) { _a.copy(f.pos).setY(1); fx.dust(_a, 0xb0a490); if (S.time > S.flankT) { S.flankT = S.time + 1.2; sound('aim', f.pos); } } return f;
     }
     function release(f) { f.rig.root.visible = false; f.rig.root.rotation.set(0, 0, 0); f.rig.torsoMat.emissiveIntensity = 0; f.slot.used = false; }
     function stepFoe(f, dt) {
@@ -231,7 +236,7 @@
     }
     function shoot(f, dt, pose) {
       const K = f.K; pose.aim = true; if (K.mode === 'gun') { // 조준 고리가 다 줄어들기 전에 쏴서 막는다
-        if (f.cd > 0) { f.cd -= dt; return; } if (!f.lock && foes.filter(o => o.lock > 0 && o.alive).length >= 2) return; if (!f.lock) sound('ping', f.pos); f.lock += dt / K.lock; if (f.lock >= 1) { f.lock = 0; f.cd = rnd(...K.cd); for (let i = 0; i < 3; i++) { _b.copy(core).add(_c.set(rnd(-0.7, 0.7), rnd(-0.3, 0.6), rnd(-0.7, 0.7))); fx.tracer(f.head, _b, 0xff5030, 0.08); } sound('launch', f.pos); hurt(K.dmg, f.pos); } return;
+        if (f.cd > 0) { f.cd -= dt; return; } if (!f.lock && foes.filter(o => o.lock > 0 && o.alive).length >= 2) return; if (!f.lock) sound('aim', f.pos); f.lock += dt / K.lock; if (f.lock >= 1) { f.lock = 0; f.cd = rnd(...K.cd); for (let i = 0; i < 3; i++) { _b.copy(core).add(_c.set(rnd(-0.7, 0.7), rnd(-0.3, 0.6), rnd(-0.7, 0.7))); fx.tracer(f.head, _b, 0xff5030, 0.08); } sound('launch', f.pos); hurt(K.dmg, f.pos); } return;
       }
       if (f.atk > 0) {
         const was = f.atk; f.atk += dt / 0.9; pose.attack = Math.min(1, f.atk); if (was < 0.5 && f.atk >= 0.5) { _b.copy(f.head); _b.y += 0.3; const elite = K.mode === 'elite'; launch({ kind: elite ? 'bomb' : K.shot, from: _b.clone(), T: elite ? 3 : K.shot === 'plasma' ? 3 : 2.7, hp: elite ? 190 : K.shot === 'plasma' ? 30 : 1, dmg: K.dmg, side: rnd(-1.5, 1.5), up: elite ? 4 : 0.8, r: elite ? 1.1 : K.shot === 'plasma' ? 0.72 : 0.6, score: elite ? 200 : 60 }); sound(elite ? 'launch' : 'orb', f.pos); } if (f.atk >= 1) { f.atk = 0; f.cd = rnd(...K.cd); } return;
@@ -296,7 +301,7 @@
       S.yaw += wrap(best.yaw - S.yaw - S.recSide) * m; S.pitch = clamp(S.pitch + (best.pitch - S.pitch - S.recUp) * m, PITCH[0], PITCH[1]);
     }
     function blip() { // 조준이 맞았다는 짧은 신호음
-      if (S.time - (S.blipT || 0) < 0.12 || !deps.sound.on()) return; const ctx = deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); if (!ctx || !out) return; S.blipT = S.time; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+      if (S.time - (S.blipT || 0) < 0.12 || !deps.sound.on()) return; const ctx = deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); if (!ctx || !out) return; S.blipT = S.time; if (deps.sound.sfx.sample && deps.sound.sfx.sample('tick', { gain: 0.8, rate: 1.25, spread: 0.02 })) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
       o.type = 'square'; o.frequency.setValueAtTime(1150, t); o.frequency.setValueAtTime(1720, t + 0.035); g.gain.setValueAtTime(0.045, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.09); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.1);
     }
     function hitShot(q, dmg, p) {
@@ -385,7 +390,7 @@
     }
     // 전기가 튀는 소리. 단계가 오를수록 낮고 굵어진다
     let hiss = null; function crackle(i) {
-      if (!deps.sound.on()) return; const ctx = deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); if (!ctx || !out) return; const t = ctx.currentTime; if (!hiss) { hiss = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate); const D = hiss.getChannelData(0); for (let k = 0; k < D.length; k++) D[k] = Math.random() < 0.12 ? Math.random() * 2 - 1 : (Math.random() * 2 - 1) * 0.15; }
+      if (!deps.sound.on()) return; if (deps.sound.sfx && deps.sound.sfx.sample && deps.sound.sfx.sample('zap', { gain: 0.62, rate: 1.1 - i * 0.05, spread: 0.1, rev: 0.06, dur: 0.34, fade: 0.2 })) return; const ctx = deps.sound.audio(), out = deps.sound.sfx && deps.sound.sfx.output(); if (!ctx || !out) return; const t = ctx.currentTime; if (!hiss) { hiss = ctx.createBuffer(1, ctx.sampleRate * 0.4, ctx.sampleRate); const D = hiss.getChannelData(0); for (let k = 0; k < D.length; k++) D[k] = Math.random() < 0.12 ? Math.random() * 2 - 1 : (Math.random() * 2 - 1) * 0.15; }
       const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), og = ctx.createGain(); n.buffer = hiss; n.playbackRate.value = rnd(0.8, 1.3); f.type = 'highpass'; f.frequency.value = 1500; g.gain.setValueAtTime(0.42, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.13); n.connect(f); f.connect(g); g.connect(out); n.start(t, Math.random() * 0.2, 0.14);
       o.type = 'sawtooth'; o.frequency.setValueAtTime(rnd(260, 340) - i * 25, t); o.frequency.exponentialRampToValueAtTime(58, t + 0.12); og.gain.setValueAtTime(0.15 + i * 0.02, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.13); o.connect(og); og.connect(out); o.start(t); o.stop(t + 0.14);
     }
@@ -421,10 +426,10 @@
       const p = S.cards && S.cards[i]; if (!p || S.paused || performance.now() - S.cardAt < 350) return; // 쏘던 손이 그대로 카드를 고르지 않게 잠깐 막는다
       S.perks[p.id] = perk(p.id) + 1; S.cards = null; S.safe = Math.max(S.safe || 0, 1); $('ride-cards').classList.remove('open'); showPerks(); if (p.id === 'bomber') S.bombs = Math.min(stage.maxBombs, S.bombs + 2); sound('level'); fx.ring(pivot, 0xffc815, 7, 0.6); sayLeg();
     }
-    function sayLeg() { const g = stage.legs[S.leg]; if (g && g.title) callout(g.title, g.sub, g.type === 'hold' ? 'warn' : ''); }
+    function sayLeg() { const g = stage.legs[S.leg]; if (g && g.title) callout(g.title, g.sub, g.type === 'hold' ? 'warn' : ''); window.ApexStory.cue(`leg${S.leg}`); }
 
     function throwBomb() {
-      if (!live() || S.cards || S.phase === 'intro' || S.phase === 'dead' || S.phase === 'won' || S.bomb) return; if (S.bombs <= 0) { sound('ping'); $('ride-bomb').classList.remove('deny'); void $('ride-bomb').offsetWidth; $('ride-bomb').classList.add('deny'); return; } S.bombs--;
+      if (!live() || S.cards || S.phase === 'intro' || S.phase === 'dead' || S.phase === 'won' || S.bomb) return; if (S.bombs <= 0) { sound('deny'); $('ride-bomb').classList.remove('deny'); void $('ride-bomb').offsetWidth; $('ride-bomb').classList.add('deny'); return; } S.bombs--;
       const end = Math.min(45, wall(eye, dir)), h = trace(eye, dir, end).find(q => q.type !== 'item'); const to = V().copy(eye).addScaledVector(dir, h ? h.t : end), q = takeItem('bomb'); q.m.halo.visible = false; S.bomb = { q, t: 0, from: eye.clone().addScaledVector(dir, 1).setY(eye.y - 0.3), to, boss: !!h && h.type === 'boss' }; sound('slash');
     }
     function stepBomb(dt) {
@@ -450,7 +455,7 @@
     function flow(dt) {
       if (S.phase === 'intro') { S.speed += (9 - S.speed) * Math.min(1, dt * (S.t < 0.35 ? 0.6 : 2.2)); if (S.t > 0.5 && S.t - dt <= 0.5) sound('boom'); if (S.t >= 3.05) { S.phase = 'run'; enterLeg(0); } return; }
       if (S.phase === 'boss' || S.phase === 'won') { S.speed += (stage.boss.speed * (S.phase === 'won' ? 0.5 : 1) - S.speed) * Math.min(1, dt); if (S.phase === 'won' && S.t > 5.2) finish(true); return; } if (S.phase !== 'run') return;
-      const g = stage.legs[S.leg]; if (!g) { if (S.speed < 10) S.speed += dt * 3; if (S.s > map.L - 24) { S.phase = 'boss'; S.t = 0; foes.forEach(f => f.alive && kill(f, true)); events.clear(); boss.start(); callout(stage.boss.name, stage.boss.hint, 'warn'); S.turnTo = -Math.PI / 2 + 0.25; if (deps.sound.sfx) deps.sound.sfx.playBossArrival(); } return; }
+      const g = stage.legs[S.leg]; if (!g) { if (S.speed < 10) S.speed += dt * 3; if (S.s > map.L - 24) { S.phase = 'boss'; S.t = 0; foes.forEach(f => f.alive && kill(f, true)); events.clear(); boss.start(); callout(stage.boss.name, stage.boss.hint, 'warn'); window.ApexStory.boss(stage.no); S.turnTo = -Math.PI / 2 + 0.25; if (deps.sound.sfx) deps.sound.sfx.playBossArrival(); } return; }
       S.legT += dt; if (g.event && !S.evDone && (g.type === 'hold' ? S.legT > 4.5 : S.s - S.legStart > g.len * g.event.at && S.legT > 2.8)) { S.evDone = true; events.begin(g.event.kind, S.leg, g.event.hp); }
       if (g.type === 'drive') { const nx = stage.legs[S.leg + 1], rest = S.legStart + g.len - S.s, max = nx && nx.type === 'hold' ? Math.sqrt(2 * 5 * Math.max(0, rest)) + 0.25 : 99, to = Math.min(g.speed, max); S.speed += clamp(to - S.speed, -9 * dt, 4 * dt); if (rest <= 0.15) { enterLeg(S.leg + 1); return; } }
       else { S.speed = Math.max(0, S.speed - 8 * dt); if (g.elite && !S.eliteOut && S.legKills >= g.kills * 0.4) { S.eliteOut = true; S.elite = spawn(g.elite, 'front'); sound('roar', S.elite.pos); callout('거대 오우거', '던지는 바위도 쏴서 부술 수 있습니다', 'warn'); }

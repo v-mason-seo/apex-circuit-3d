@@ -1833,6 +1833,10 @@
         getArenaSystem: () => arenaSystem,
         getAudioCtx: () => { initAudio(); return audio.ctx; },
         isSoundOn: () => state.soundOn,
+        music: (lvl, fever) => { // 스테이지 1은 요새, 2는 추격, 보스가 있으면 보스전 음악
+          const sfx = fpsSystem && fpsSystem.sfx; if (!sfx || !sfx.bed) return false; const run = fpsSystem.stage, boss = ride && ride.active ? lvl >= 5 : run.active ? run.bossAlive() : lvl >= 5;
+          if (!(ride && ride.active)) sfx.bed('air', 'room', { gain: 0.5 }); return sfx.bed('music', boss ? 'boss' : ride && ride.active ? 'ride' : 'fort', { gain: boss ? 0.30 : 0.24, rate: fever ? 1.04 : 1, ease: 0.4 });
+        },
         onExplosion: (pos, radius, chain) => fpsSystem.spawnVolumetricExplosion(pos, radius, chain),
         onDamagePlayer: (dmg, tSec) => fpsSystem.damagePlayer(dmg, tSec),
         onAwardPoints: (pts) => { player.points += pts; syncEconomyUI(); },
@@ -1860,6 +1864,16 @@
       let ride = rideRun; // 지금 맡은 차량 스테이지. 지프와 레이싱이 같은 규격이라 아래에서는 구분하지 않는다
       window.ApexRideRun.current = rideRun; window.ApexRaceRun.current = raceRun; // 콘솔과 자동 점검에서 상태를 볼 때 쓴다
       registerSharedMats({ extra: carSystemHD.sharedExtraMats });
+      // 이야기(story.js): 컷신은 같은 렌더러로 그리고, 끝나면 화면 효과 값을 되돌린다
+      window.ApexStory.setup({
+        heroId: () => fpsSystem.heroes.hero.id, enabled: () => state.mapKind === 'stage' && !mp.inRace, gunMesh: () => weaponsHD.createPickupMesh(2),
+        sound: (name, dist = 0) => { initAudio(); fpsSystem.playFxSound(name, dist); },
+        music: () => { initAudio(); fpsSystem.sfx.bed('music', 'story', { gain: 0.5, ease: 0.5 }); },
+        blip: (hz, len = 0.055, vol = 0.035) => { if (!state.soundOn || !audio.ctx || fpsSystem.sfx.sample('blip', { gain: vol * 12, rate: hz / 300, spread: 0.09 })) return; const c = audio.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(hz * (0.93 + Math.random() * 0.14), t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + len + 0.02); },
+        draw: (sc, cam, clean) => { postFX.look = clean ? raceLook : null; renderer.shadowMap.needsUpdate = true; postFX.render(sc, cam); },
+        save: () => { const keys = ['look', 'garageMode', 'duskFactor', 'exposure', 'adsZoom', 'speedFactor', 'boostFactor', 'impact', 'killPulse'], old = keys.map(k => postFX[k]); keys.slice(1).forEach(k => { postFX[k] = k === 'exposure' ? 1 : 0; }); return () => { keys.forEach((k, i) => { postFX[k] = old[i]; }); if (!postFX.look) raceLook.release(); renderer.shadowMap.needsUpdate = true; }; },
+        resume: () => { prevTime = performance.now(); }
+      });
 
       function disposeObjectTree(root) {
         root.traverse(obj => {
@@ -4332,9 +4346,14 @@
         if (fpsSystem.fps.active) fpsSystem.exitFPS(); chooseMap('stage', n.no, false); setGameScreen('race');
       }
 
+      let toldStage = 0; // 마지막으로 이야기를 보여 준 스테이지
       function setGameScreen(name, opts = {}) {
-        ride.stop();
+        ride.stop(); window.ApexStory.hush();
         if (name === 'char' && activeArenaImpl === raceArena && state.mapKind === 'stage') name = 'race'; // 레이싱에는 총을 든 캐릭터를 고르지 않는다
+        if (name === 'race' && !opts.told && state.mapKind === 'stage' && !mp.inRace) { // 처음 들어갈 때만 이야기를 보여 준다. 다시 하기는 바로 출격
+          const no = window.ApexStages.current().no, again = gameScreen === 'race' && toldStage === no; toldStage = no;
+          if (!again) { window.ApexStory.intro(no, () => setGameScreen('race', { told: true })); return; }
+        }
         gameScreen = name;
         state.mode = name === 'race' ? 'drive' : 'editor';
         if (name !== 'race') {
@@ -4614,6 +4633,8 @@
           syncPauseSettingsUI();
         });
 
+        // 메뉴 단추 소리. 자기 소리가 따로 있는 단추(일시정지·무기고 등)와 겹쳐도 거슬리지 않게 작게 낸다
+        document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, .btn, [role="button"]'); if (b && !b.disabled && state.soundOn && audio.ready && fpsSystem) fpsSystem.sfx.sample('tap', { gain: 0.4, spread: 0.02 }); }, true);
         window.ApexTouch.wire(() => fpsSystem); // 휴대폰 조작 (touch-controls.js)
         const miniEl = document.getElementById('hud-minimap'); // 미니맵을 누르면 전체 지도
         if (miniEl) miniEl.addEventListener('click', () => { if (fpsSystem && fpsSystem.stage.active && fpsSystem.fps.active) fpsSystem.toggleArmory('map'); });
@@ -5958,7 +5979,7 @@
       function playGachaTick(freq) {
         if (!state.soundOn) return;
         initAudio();
-        if (!audio.ready) return;
+        if (!audio.ready || fpsSystem.sfx.sample('tick', { gain: 0.9, rate: freq / 700, spread: 0.01 })) return;
         const now = audio.ctx.currentTime;
         const o = audio.ctx.createOscillator(), g = audio.ctx.createGain();
         o.type = 'triangle';
@@ -5972,7 +5993,7 @@
       function playGachaRevealFanfare(tier) {
         if (!state.soundOn) return;
         initAudio();
-        if (!audio.ready) return;
+        if (!audio.ready || fpsSystem.sfx.sample(tier >= 4 ? 'win' : tier === 3 ? 'level' : 'chest', { gain: 0.9, spread: 0 })) return;
         const notes = tier >= 4 ? [523, 659, 784, 1046, 1318] : (tier === 3 ? [440, 554, 659, 880] : [392, 494, 587]);
         const base = audio.ctx.currentTime;
         notes.forEach((f, idx) => {
@@ -7288,6 +7309,7 @@
         requestAnimationFrame(animate);
         if (document.hidden) { prevTime = now; return; }
         if (!renderScale.tick(now)) return;
+        if (window.ApexStory.playing) { prevTime = now; window.ApexStory.frame(now); return; } // 컷신 동안 게임은 멈춘다
 
         // Skip 3D WebGL rendering completely when covered by opaque UI
         if (

@@ -56,10 +56,10 @@
       bombs: { step(t) { const total = B.phase >= 2 ? 2 : 1; if (t > 0.9 + B.n * 1.1 && B.n < total) { const p = muzzle(B.n); flashAt(p, 3); ctx.sound('launch', p); ctx.shake(0.12); ctx.launch({ kind: 'bomb', from: p, T: 4.3, hp: 420 + B.phase * 80, dmg: 24, side: (B.n ? 1 : -1) * 3, up: 9, r: 1.15, score: 400 }); B.n++; } if (t > 0.9 + total * 1.1 + 0.6) done(2.6); } },
       // 주포 충전: 핵에 정해진 피해를 주면 끊기고 비틀거린다
       cannon: { step(t, dt) {
-        if (!B.charge) { B.charge = { need: CANCEL[B.phase], got: 0, T: 5.2 }; ctx.callout('주포 충전!', '핵을 쏴서 끊으세요', 'warn'); ctx.sound('charge', _p); } B.open = 1; const c = B.charge;
+        if (!B.charge) { B.charge = { need: CANCEL[B.phase], got: 0, T: 5.2 }; ctx.callout('주포 충전!', '핵을 쏴서 끊으세요', 'warn'); ctx.sound('cannon', _p); } B.open = 1; const c = B.charge;
         core.getWorldPosition(_p); if (Math.random() < dt * 40) { _q.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize().multiplyScalar(6); fx.light(_j.copy(_p).add(_q), _q.multiplyScalar(-1.7), { size0: 0.5, size1: 0.1, life: 0.55, color: 0xffb050 }); }
         if (c.got >= c.need) { B.charge = null; B.stagger = 3.4; fx.boom(_p, 6); ctx.sound('boom', _p); ctx.shake(0.4); ctx.callout('공격 차단!', '비틀거리는 동안 피해 2배', 'good'); ctx.drop(_p, 'part'); done(3.4); return; }
-        if (t > c.T) { B.charge = null; B.beam = 0.55; ctx.hurt(30); ctx.shake(0.8); ctx.sound('barrett', _p); done(1.6); }
+        if (t > c.T) { B.charge = null; B.beam = 0.55; ctx.hurt(30); ctx.shake(0.8); ctx.sound('beam', _p); done(1.6); }
       } },
       // 총공세: 화염탄과 미사일을 한꺼번에
       storm: { step(t) { if (t > 0.6 + B.n * 0.24 && B.n < 18) { if (B.n % 5 === 4) { const p = muzzle(B.n); flashAt(p, 2); ctx.launch({ kind: 'missile', from: p, T: 3.4, hp: 40, dmg: 10, side: rnd(-10, 10), up: rnd(4, 8), r: 0.75, score: 150 }); ctx.sound('launch', p); } else { orb(B.n, rnd(-7, 7), rnd(1, 5), 2.7); if (B.n % 2) ctx.sound('orb', _p); } B.n++; } if (t > 5.6) done(3); } }

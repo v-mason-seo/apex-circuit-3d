@@ -117,7 +117,7 @@
       muzzle(c.k, _b); mode ? orb(_b, side) : missile(_b, side); if (c.k >= total) { c.k = 0; c.n++; c.cd = heli ? 2.7 : 2.9; } else c.cd = mode ? 0.28 : 0.42;
     }
     function rotorSound(c) { // 날개 소리: 잡음을 1초에 12번 끊는다
-      const A = ctx.audio(); if (!A || rotorSfx) return; const a = A.ctx, len = a.sampleRate, buf = a.createBuffer(1, len, len), D = buf.getChannelData(0); for (let i = 0; i < len; i++) D[i] = (Math.random() * 2 - 1) * Math.pow(1 - (i * 12 % len) / len, 3); const n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); n.buffer = buf; n.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; g.gain.setTargetAtTime(0.5, a.currentTime, 0.5); n.connect(f); f.connect(g); g.connect(A.out); n.start(); rotorSfx = { a, n, g };
+      if (ctx.bed && ctx.bed('rotor', 'heli', { gain: 0.75 / (1 + Math.max(0, c.pos.distanceTo(ctx.core) - 15) * 0.03) })) return; const A = ctx.audio(); if (!A || rotorSfx) return; const a = A.ctx, len = a.sampleRate, buf = a.createBuffer(1, len, len), D = buf.getChannelData(0); for (let i = 0; i < len; i++) D[i] = (Math.random() * 2 - 1) * Math.pow(1 - (i * 12 % len) / len, 3); const n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); n.buffer = buf; n.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; g.gain.setTargetAtTime(0.5, a.currentTime, 0.5); n.connect(f); f.connect(g); g.connect(A.out); n.start(); rotorSfx = { a, n, g };
     }
     function quiet() { if (!rotorSfx) return; const { a, n, g } = rotorSfx; g.gain.setTargetAtTime(0, a.currentTime, 0.08); n.stop(a.currentTime + 0.4); rotorSfx = null; }
 

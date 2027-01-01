@@ -88,7 +88,7 @@
       if (rm.kind === 'boss' && !S.boss) { arena().lockRoom(rm.id, true); ctx.sound('lock'); beginBoss(rm); return; }
       if (st.state !== 'idle') return;
       st.state = 'fight'; S.fight = { rm, st, wave: -1, t: 0.7 }; arena().lockRoom(rm.id, true); ctx.sound('lock');
-      ctx.callout(rm.kind === 'elite' ? '⚠ 정예 출현' : '⚠ 문이 잠겼다', rm.name, `적 ${st.total}명을 모두 처치하면 문이 열립니다`, 'warn');
+      ctx.callout(rm.kind === 'elite' ? '⚠ 정예 출현' : '⚠ 문이 잠겼다', rm.name, `적 ${st.total}명을 모두 처치하면 문이 열립니다`, 'warn'); if (rm.kind === 'elite') window.ApexStory.cue('elite');
     }
     function stepFight(dt) {
       const F = S.fight; if (!F) return; F.t -= dt; if (F.t > 0) return;
@@ -101,13 +101,13 @@
       const left = S.rooms.filter(r => r.state !== 'clear').length; placeLabel(); const near = spotsIn(rm, 2, 2.5).sort((a, b) => Math.hypot(a.x - fps.pos.x, a.z - fps.pos.z) - Math.hypot(b.x - fps.pos.x, b.z - fps.pos.z));
       if (near[0]) ctx.supply(near[0].x, near[0].z);
       if (near[1] && rm.kind !== 'elite' && Math.random() < STAGE.loot.clearGun) loot.spawn(new THREE.Vector3(near[1].x, 1, near[1].z), { gun: rollGun(rm.depth >= 4 && Math.random() < 0.5 ? 1 : 0) });
-      gainXp(10 + rm.depth * 3); ctx.callout('구역 확보', rm.name, left ? STAGE.boss.find : '모든 구역을 확보했습니다', 'clear');
+      gainXp(10 + rm.depth * 3); ctx.callout('구역 확보', rm.name, left ? STAGE.boss.find : '모든 구역을 확보했습니다', 'clear'); window.ApexStory.cue('clear');
     }
 
     /* ------------------------------ 보스 (공격과 진행은 boss-fight.js) ------------------------------ */
     const fight = window.ApexBossFight.createBossFight(ctx, { isOver: () => S.over, spawnFoes }), { B, clearHazards, stepHazards } = fight, bossStep = fight.step;
     function beginBoss(rm) {
-      S.boss = fight.start(rm, STAGE.boss); ctx.callout(`STAGE ${STAGE.no} BOSS`, STAGE.boss.name, STAGE.boss.hint, 'warn'); syncHud();
+      S.boss = fight.start(rm, STAGE.boss); ctx.callout(`STAGE ${STAGE.no} BOSS`, STAGE.boss.name, STAGE.boss.hint, 'warn'); syncHud(); window.ApexStory.boss(STAGE.no);
     }
     function warm() { fight.warm(new THREE.Vector3(fps.pos.x, -40, fps.pos.z)); if (window.ApexDemonRig) { window.ApexDemonRig.warm(STAGE.boss.model); window.ApexDemonRig.warm(STAGE.foes.elite.kind); } }
     function bossDown() {
@@ -127,7 +127,7 @@
       STAGE = window.ApexStages.current(); const A = arena(); Object.assign(S, { active: true, over: false, runId: ++runs, level: 1, xp: 0, bag: [], cur: 0, fight: null, seen: new Set(), trail: [], boss: null, panel: false, zone: null, gunsFound: 0, crits: 0, left: new Set(), rooms: A.getRooms().map(planRoom) }); clearHazards();
       applyLevel(); fps.hp = fps.maxHp; const g = { grade: 0, skills: [pick(['ricochet', 'explosive', 'fire', 'shock'])], parts: { muzzle: null, optic: null, underbarrel: null, stock: null, mag: null } }; S.bag = [{ wId: 0, gun: g, mag: null }]; select(0, true);
       document.body.classList.add('stage-mode'); label(true); see(A.getRooms()[0]); syncHud();
-      setTimeout(() => { if (S.active && !S.fight) ctx.callout(`STAGE ${STAGE.no}`, STAGE.name, STAGE.goal, ''); }, 1500);
+      setTimeout(() => { if (S.active && !S.fight) ctx.callout(`STAGE ${STAGE.no}`, STAGE.name, STAGE.goal, ''); }, 1500); const run = runs; setTimeout(() => { if (S.active && S.runId === run) window.ApexStory.cue('start'); }, 4500);
     }
     function stop() { if (!S.active && !document.body.classList.contains('stage-mode')) return; S.active = false; clearHazards(); closePanel(); fps.critChance = 0; document.body.classList.remove('stage-mode'); label(false); }
     function label(on) { [['btn-open-armory', '가방 [B]', '상점 [B]'], ['btn-pause-armory', '가방 [B]', '무기고 상점 [B]'], ['mfps-shop', '가방', '상점'], ['pause-key-b', '가방 · 캐릭터 (지도는 M)', '전술 무기고 상점']].forEach(([id, a, b]) => { const e = $(id); if (e) e.textContent = window.ApexTouch.on() ? (on ? a : b).replace(/ \[B\]/, '') : on ? a : b; }); }
@@ -220,7 +220,7 @@
     window.addEventListener('resize', () => { if (S.panel) drawPanel(); });
 
     const metrics = () => ({ isStage: S.active, stageNo: STAGE.no, stageName: STAGE.name, bossName: STAGE.boss.name, level: S.level, guns: S.gunsFound, crits: S.crits, clearedRooms: S.active ? arena().getRooms().filter(r => S.seen.has(r.id)).length : 0, totalRooms: S.active ? arena().getRooms().length : 0, bossSeen: !!S.boss });
-    return { S, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
+    return { S, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, bossAlive: () => !!S.boss && !S.over, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
   }
   window.ApexStageRun = { createStageRun, FOES, LEVEL };
 })();

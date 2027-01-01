@@ -842,18 +842,20 @@
     const mixNow = () => { const ctx = ctxReady(); return ctx ? getMixer(ctx) : null; };
     const has = n => !!(window.ApexSamples && window.ApexSamples.has(n));
 
+    /* 총성: 녹음(가까운 파열음 + 기계음)에 저음을 받치고, 바로 뒤에 방·거리의 울림을 단다. room: 울림, duck: 음악이 물러나는 정도 */
     const GUNS = {
-      pistol:   { gain: 0.88, rev: 0.20, thump: [150, 48, 0.12, 0.42] },
-      ar:       { gain: 0.82, rev: 0.12, thump: [135, 46, 0.09, 0.40] },
-      shotgun:  { gain: 1.10, rev: 0.30, thump: [118, 34, 0.24, 0.72] },
-      barrett:  { gain: 1.20, rev: 0.42, thump: [100, 27, 0.36, 0.85] },
-      launcher: { gain: 0.66, rev: 0.30, thump: [92, 28, 0.34, 0.70] }
+      pistol:   { gain: 1.0,  rev: 0.16, thump: [150, 48, 0.10, 0.30], duck: 0.85 },
+      ar:       { gain: 1.0,  rev: 0.10, thump: [135, 46, 0.08, 0.28], duck: 0.8 },
+      shotgun:  { gain: 1.0,  rev: 0.22, thump: [118, 34, 0.20, 0.50], duck: 0.65 },
+      barrett:  { gain: 1.0,  rev: 0.30, thump: [100, 27, 0.32, 0.60], duck: 0.5 },
+      launcher: { gain: 0.9,  rev: 0.22, thump: [92, 28, 0.30, 0.45], duck: 0.6 }
     };
+    const shotAt = {}; // 연사: 앞 총성의 긴 꼬리가 쌓여 뭉개지지 않게 쏘는 간격에 맞춰 줄인다
     function gunshot(type, gainScale = 1, suppressed = false, at = null) {
       const G = GUNS[type] || GUNS.ar, name = GUNS[type] ? type : 'ar', m = has(name) && mixNow();
       if (!m) return playGunshot(type, gainScale, suppressed);
       if (at) { // 적의 총소리: 방향이 들리고, 내 총과 타격음을 덮지 않게 작고 먹먹하게
-        m.play(name, { gain: G.gain * 0.5, pan: at.pan, dist: at.dist, rev: G.rev * 1.5, lp: 7500, rate: 0.95, spread: 0.06 });
+        m.play(name, { gain: G.gain * 0.42, pan: at.pan, dist: at.dist, rev: G.rev * 1.8, lp: 7000, rate: 0.95, spread: 0.06 });
         return;
       }
       if (suppressed && type !== 'launcher') {
@@ -861,9 +863,11 @@
         m.play('rack', { gain: 0.16 * gainScale, rate: 1.5, dur: 0.10, delay: 0.012, hp: 900 });
         m.thump(170, 52, 0.08, 0.30 * gainScale); return;
       }
-      m.play(name, { gain: G.gain * gainScale, rev: G.rev, spread: 0.035, pri: true });
-      if (gainScale > 0.6) { const T = G.thump; m.thump(T[0], T[1], T[2], T[3] * gainScale); }
-      if (type === 'launcher') m.play('whoosh', { gain: 0.5, rate: 0.7, delay: 0.03, rev: 0.2 });
+      const t = m.master.context.currentTime, gap = t - (shotAt[type] === undefined ? -9 : shotAt[type]); shotAt[type] = t;
+      const quick = gap < 0.3 ? { dur: 0.22 + gap * 1.6, fade: 0.14 + gap * 1.2, rev: G.rev * 0.6 } : null;
+      m.play(name, { gain: G.gain * gainScale, rev: G.rev, spread: 0.03, pri: true, ...quick });
+      if (gainScale > 0.6) { const T = G.thump; m.thump(T[0], T[1], T[2], T[3] * gainScale); m.duck(G.duck, 0.12); }
+      if (type === 'launcher') m.play('rocket', { gain: 0.7 * gainScale, delay: 0.02, rev: 0.15 });
     }
 
     function reloadStage(stage, style = 'rifle_mag') {
@@ -880,16 +884,16 @@
       const m = has('flesh') && mixNow(); if (!m) return playHit(kind);
       const t = m.master.context.currentTime, pan = at ? at.pan * 0.5 : 0; // 타격 확인음은 거리와 상관없이 또렷하게
       if (kind === 'hurt') {
-        m.play('flesh', { gain: 0.55, rate: 0.8, lp: 2600, dur: 0.25, pan }); m.thump(120, 40, 0.16, 0.5); return;
+        m.play('flesh', { gain: 0.55, rate: 0.8, lp: 2600, dur: 0.25, pan }); m.play('land', { gain: 0.4, rate: 0.85, pan }); m.thump(120, 40, 0.16, 0.4); return;
       }
       if (kind === 'steel') { m.play('metal', { gain: 0.5, rev: 0.16, pan, rate: 1.1 }); return; }
       if (kind === 'headshot') {
-        m.play('crack', { gain: 0.72, rev: 0.10, pan, pri: true }); m.play('flesh', { gain: 0.45, rate: 1.15, pan });
-        m.play('metal', { gain: 0.24, rate: 1.9, hp: 1400, dur: 0.14, pan }); m.thump(190, 60, 0.09, 0.40); return;
+        m.play('crack', { gain: 1.25, rev: 0.12, pan, pri: true }); m.play('flesh', { gain: 0.7, rate: 1.15, pan });
+        m.play('metal', { gain: 0.42, rate: 1.9, hp: 1400, dur: 0.16, pan }); m.thump(190, 60, 0.09, 0.45); return;
       }
       if (kind === 'kill') { killStreak(1, false); return; }
       if (t - bodyAt < 0.035) return; bodyAt = t; // 산탄은 한 번만
-      m.play('flesh', { gain: 0.55, spread: 0.10, pan, dur: 0.22 }); m.thump(150, 62, 0.06, 0.24);
+      m.play('flesh', { gain: 0.6, spread: 0.10, pan, dur: 0.2 }); m.play('tick', { gain: 0.9, rate: 1.1, spread: 0.06, pan });
     }
 
     // 처치: 음계 대신 살점·뼈가 터지는 소리와 묵직한 저음. 연속 처치는 음이 올라가는 대신 점점 무거워진다
@@ -915,15 +919,17 @@
       const t = m.master.context.currentTime; if (kind !== 'BOSS' && t - voiceAt < 0.07) return; voiceAt = t;
       const o = { pan: at ? at.pan : 0, dist: at ? at.dist * 0.6 : 0, rev: 0.24 };
       m.play(V[0], Object.assign({ gain: kind === 'BOSS' ? 1.1 : 0.62, rate: V[1], delay: 0.03, spread: 0.07 }, o));
-      if (kind === 'BOSS') { m.play('boom', { gain: 0.8, rate: 0.8, delay: 0.25, rev: 0.4 }); m.thump(80, 22, 0.9, 0.8, 0.2); }
+      if (kind === 'BOSS') { m.play('boom', { gain: 0.9, rate: 0.75, delay: 0.25, rev: 0.4, pri: true }); m.play('beam', { gain: 0.6, rate: 0.8, delay: 0.3 }); m.duck(0.25, 1.6); }
     }
 
     function explosion(big = true, at = null) {
       const m = has('boom') && mixNow(); if (!m) return playExplosion(big);
       const d = at ? at.dist : 0, pan = at ? at.pan * 0.7 : 0;
-      m.play('boom', { gain: big ? 0.85 : 0.62, rate: big ? 0.9 : 1.15, dist: d * 0.5, pan, rev: 0.38, pri: true });
-      m.play('debris', { gain: 0.32, delay: 0.16, dist: d, pan, rev: 0.25 });
-      m.thump(big ? 95 : 115, 24, big ? 0.6 : 0.35, (big ? 0.9 : 0.55) / (1 + d * 0.04));
+      const far = Math.max(0, Math.min(1, (d - 22) / 40)); // 멀면 파열음 대신 뒤늦게 울리는 저음
+      if (far < 1) m.play('boom', { gain: (big ? 1.0 : 0.62) * (1 - far * 0.7), rate: big ? 0.96 : 1.22, dist: d * 0.45, pan, rev: 0.2, pri: true });
+      if (far > 0) m.play('boomfar', { gain: (big ? 0.9 : 0.5) * (0.4 + far * 0.6), delay: 0.04 + d * 0.0015, dist: d * 0.15, pan });
+      if (d < 26) m.play('debris', { gain: 0.22, delay: 0.2, dist: d, pan, rev: 0.25 });
+      m.duck(big ? 0.4 : 0.65, big ? 0.7 : 0.35);
     }
     function impact(mat, at = null) {
       const name = mat === 'metal' ? 'metal' : (mat === 'wood' ? 'wood' : (mat === 'glass' ? 'glass' : (mat === 'water' ? '' : 'stone')));
@@ -933,31 +939,63 @@
     function glassShatter() { const m = has('glass') && mixNow(); if (!m) return playGlassShatter(); m.play('glass', { gain: 0.62, rev: 0.16 }); m.play('glass', { gain: 0.36, delay: 0.06, rate: 1.3, rev: 0.2 }); }
     function knifeSlash() { const m = has('whoosh') && mixNow(); if (!m) return playKnifeSlash(); m.play('whoosh', { gain: 0.55, rate: 1.25, spread: 0.08, rev: 0.06 }); }
 
-    // 게임 진행·기술 소리 중 녹음이 어울리는 것. 여기 없으면 false를 돌려줘 합성음을 쓴다
+    // 녹음 몇 개를 한 번에 겹쳐 내는 소리. 녹음이 없으면 old(합성음)를 쓴다
+    const cue = (need, f, old) => (...a) => { const m = has(need) && mixNow(); if (!m) return old(...a); f(m, ...a); };
+    const footstep = cue('step', (m, wet, land) => {
+      if (land) m.play('land', { gain: 0.75, rev: 0.08 }); else m.play('step', { gain: 0.36, spread: 0.09, rev: 0.07 });
+      if (wet) playFootstep(true, land);
+    }, playFootstep);
+    const shellClink = cue('casing', (m, red) => red ? m.play('wood', { gain: 0.14, rate: 2, spread: 0.1, rev: 0.1 }) : m.play('casing', { gain: 0.34, spread: 0.08, pan: 0.25, rev: 0.12 }), playShellClink);
+    const dash = cue('dash', (m, pad) => m.play(pad ? 'pad' : 'dash', { gain: pad ? 0.9 : 0.75, spread: 0.05, rev: 0.08 }), playDash);
+    const aimSfx = cue('whoosh', (m, on) => { m.play('whoosh', { gain: 0.10, rate: on ? 1.5 : 1.2, lp: 5000 }); m.play('click', { gain: 0.12, rate: on ? 1.5 : 1.2, delay: 0.05 }); }, playAimSfx);
+    const bulletTime = cue('slowin', (m, on) => { m.play(on ? 'slowin' : 'slowout', { gain: 1, pri: true }); if (on) m.duck(0.3, 1.2); }, playBulletTime);
+    const one = (name, gain, old, o) => cue(name, m => m.play(name, { gain, spread: 0.01, ...o }), old);
+    const sting = (name, gain, old, hold) => cue(name, m => { m.play(name, { gain, spread: 0, pri: true }); m.duck(0.15, hold); }, old);
+    const heal = one('heal', 0.8, playHeal), purchase = one('buy', 0.8, playPurchase), heartbeat = one('heart', 0.9, playHeartbeat);
+    const victory = sting('win', 1, playVictoryFanfare, 2.6), flatline = sting('lose', 1, playDeathFlatline, 2.8), bossArrival = sting('boss', 1, playBossArrival, 2.6);
+    const deployCue = one('deploy', 0.9, playDeployCue), objectiveClear = one('clear', 0.9, playObjectiveClear), blastDoor = one('door', 0.9, playBlastDoorOpen), missionReset = one('close', 0.9, playMissionReset);
+    const roundBanner = cue('round', (m, won = true) => m.play(won ? 'round' : 'lose', { gain: 0.8, spread: 0 }), playRoundBanner);
+    const armoryToggle = cue('open', (m, open) => m.play(open ? 'open' : 'close', { gain: 0.8, spread: 0 }), playArmoryToggle);
+    const pauseClick = cue('pausein', (m, on = true) => m.play(on ? 'pausein' : 'pauseout', { gain: 0.9, spread: 0 }), playPauseClick);
+    const zoneHorn = cue('whistle', m => { m.play('whistle', { gain: 0.7, rate: 0.42, spread: 0 }); m.play('alarm', { gain: 0.5, delay: 0.1 }); }, playZoneHorn);
+    const zoneZap = one('zap', 0.6, playZoneZap), grenadeBounce = one('metal', 0.3, playGrenadeBounce, { rate: 1.3, spread: 0.1 }), flashbang = one('ring', 1, playFlashbang, { pri: true }), smokeHiss = one('hiss', 0.7, playSmokeHiss);
+    const c4Beep = one('lockon', 0.5, playC4Beep), reconPulse = cue('lockon', m => { m.play('hole', { gain: 0.4, rate: 1.6 }); m.play('lockon', { gain: 0.4, rate: 0.7, rev: 0.4 }); }, playReconPulse);
+
+    // 게임 진행·기술 소리. 여기 없으면 false를 돌려줘 합성음을 쓴다
     const FX = {
-      boom:    m => o => { m.play('boom', { ...o, gain: 0.55, rate: 1.25, rev: 0.25 }); m.thump(120, 34, 0.22, 0.4); },
+      boom:    m => o => { m.play('boom', { ...o, gain: 0.55, rate: 1.35, dur: 1.3, fade: 0.9, rev: 0.15 }); m.duck(0.7, 0.25); },
       shatter: m => o => { m.play('glass', { ...o, gain: 0.55, rev: 0.2 }); m.play('crack', { ...o, gain: 0.35 }); },
       growl:   m => o => m.play('growl', { ...o, gain: 0.55, rev: 0.2 }),
-      charge:  m => o => m.play('growl', { ...o, gain: 0.75, rate: 0.8, rev: 0.22 }),
-      roar:    m => o => { m.play('roar', { ...o, gain: 1.0, rate: 0.62, rev: 0.45, pri: true }); m.play('roar', { ...o, gain: 0.6, rate: 0.48, delay: 0.05, rev: 0.45 }); m.thump(70, 26, 0.9, 0.55); },
-      slash:   m => o => m.play('whoosh', { ...o, gain: 0.6, rev: 0.1 }),
-      lock:    m => o => { m.play('slam', { ...o, gain: 0.8, rate: 0.75, rev: 0.4 }); m.thump(95, 32, 0.3, 0.5); },
-      unlock:  m => o => { m.play('rack', { ...o, gain: 0.5, rate: 0.75, rev: 0.3 }); m.play('slam', { ...o, gain: 0.4, delay: 0.16, rev: 0.35 }); },
-      chest:   m => o => { m.play('slam', { ...o, gain: 0.45, rate: 1.3, rev: 0.2 }); m.play('rack', { ...o, gain: 0.45, delay: 0.1, rev: 0.2 }); }
+      charge:  m => o => { m.play('growl', { ...o, gain: 0.75, rate: 0.8, rev: 0.22 }); m.play('land', { ...o, gain: 0.7, rate: 0.7, delay: 0.1 }); },
+      roar:    m => o => { m.play('roar', { ...o, gain: 1.0, rate: 0.62, rev: 0.45, pri: true }); m.play('roar', { ...o, gain: 0.6, rate: 0.48, delay: 0.05, rev: 0.45 }); m.thump(70, 26, 0.9, 0.45); m.duck(0.4, 0.8); },
+      slash:   m => o => { m.play('whoosh', { ...o, gain: 0.6, rev: 0.1 }); m.play('metal', { ...o, gain: 0.10, rate: 2, hp: 2500, dur: 0.12 }); },
+      lock:    m => o => m.play('lock', { ...o, gain: 0.95, rev: 0.15 }), unlock: m => o => m.play('unlock', { ...o, gain: 0.8, rev: 0.12 }), chest: m => o => m.play('chest', { ...o, gain: 0.75 }),
+      level:   m => o => { m.play('level', { ...o, gain: 0.95, spread: 0, pri: true }); m.duck(0.45, 1); },
+      zap:     m => o => m.play('zap', { ...o, gain: 0.7, spread: 0.08, rev: 0.08 }), freeze: m => o => m.play('freeze', { ...o, gain: 0.8 }),
+      ping:    m => o => m.play('spark', { ...o, gain: 0.55, spread: 0.08, rev: 0.08 }), deny: m => o => m.play('deny', { ...o, gain: 0.6, spread: 0 }), aim: m => o => m.play('lockon', { ...o, gain: 0.55, spread: 0.02 }),
+      hole:    m => o => m.play('hole', { ...o, gain: 0.9 }), nova: m => o => { m.play('nova', { ...o, gain: 0.95, pri: true }); m.duck(0.5, 0.5); },
+      orb:     m => o => m.play('orb', { ...o, gain: 0.6, spread: 0.07, rev: 0.12 }), fuse: m => o => m.play('fuse', { ...o, gain: 0.65 }), spawn: m => o => m.play('spawn', { ...o, gain: 0.7 }),
+      cannon:  m => o => { m.play('cannon', { ...o, gain: 1, spread: 0, pri: true }); m.duck(0.5, 3); }, beam: m => o => { m.play('beam', { ...o, gain: 1, spread: 0.02, pri: true }); m.duck(0.25, 1.4); },
+      page:    m => o => m.play('page', { ...o, gain: 0.6 })
     };
     function fx(name, at = null) {
-      const f = FX[name], m = f && has('boom') && mixNow(); if (!m) return false;
+      const f = FX[name], m = f && has('spark') && mixNow(); if (!m) return false;
       f(m)({ pan: at ? at.pan : 0, dist: at ? at.dist * 0.6 : 0 }); return true;
     }
+    // 이름으로 바로 내기 · 이어지는 소리(bed) · 엔진. 재생기가 없거나 소리가 꺼져 있으면 false/null
+    const sample = (name, o) => { const m = has(name) && mixNow(); return m ? m.play(name, o) : false; };
+    const bed = (slot, name, o) => { const m = mixNow(); return m && m.bed ? m.bed(slot, name, o) : false; };
+    const rewind = name => { const m = mixNow(); if (m && m.rewind) m.rewind(name); };
+    const engine = layers => { const m = mixNow(); return m && m.engine ? m.engine(layers) : null; };
     function output() { const ctx = ctxReady(); return ctx ? getMasterBus(ctx) : null; }
 
     return {
-      playGunshot: gunshot, playDryFire: dryFire, playReloadStage: reloadStage, playAimSfx, playEquipSfx: equipSfx, playShellClink,
-      playFootstep, playDash, playBulletTime, playImpact: impact, playGlassShatter: glassShatter, playHit: hit, playHelmetPop: helmetPop, playKillStreak: killStreak,
-      playExplosion: explosion, playEnemyDie: enemyDie, playFx: fx, output, playHeal, playPurchase, playZoneHorn, playZoneZap, playHeartbeat,
-      playGrenadeBounce, playFlashbang, playSmokeHiss, playReconPulse, playC4Beep, playKnifeSlash: knifeSlash, playObjectiveClear,
-      playDeathFlatline, playVictoryFanfare, playArmoryToggle, playPauseClick, playDeployCue,
-      playBlastDoorOpen, playBossArrival, playMissionReset, playRoundBanner
+      playGunshot: gunshot, playDryFire: dryFire, playReloadStage: reloadStage, playAimSfx: aimSfx, playEquipSfx: equipSfx, playShellClink: shellClink,
+      playFootstep: footstep, playDash: dash, playBulletTime: bulletTime, playImpact: impact, playGlassShatter: glassShatter, playHit: hit, playHelmetPop: helmetPop, playKillStreak: killStreak,
+      playExplosion: explosion, playEnemyDie: enemyDie, playFx: fx, output, sample, bed, rewind, engine, playHeal: heal, playPurchase: purchase, playZoneHorn: zoneHorn, playZoneZap: zoneZap, playHeartbeat: heartbeat,
+      playGrenadeBounce: grenadeBounce, playFlashbang: flashbang, playSmokeHiss: smokeHiss, playReconPulse: reconPulse, playC4Beep: c4Beep, playKnifeSlash: knifeSlash, playObjectiveClear: objectiveClear,
+      playDeathFlatline: flatline, playVictoryFanfare: victory, playArmoryToggle: armoryToggle, playPauseClick: pauseClick, playDeployCue: deployCue,
+      playBlastDoorOpen: blastDoor, playBossArrival: bossArrival, playMissionReset: missionReset, playRoundBanner: roundBanner
     };
   }
 

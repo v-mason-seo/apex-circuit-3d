@@ -68,7 +68,7 @@
     // 완주했거나 시간이 다 됐을 때. 잠시 달리는 모습을 보여 준 뒤 결과를 낸다
     function finish(win, why) {
       if (S.phase !== 'race') return; S.phase = 'over'; S.t = 0; S.win = win; const e = me.e; hud.call(e.done ? `${e.place}위 골인!` : why, win ? '스테이지 클리어' : e.done ? `${cfg.clear}위 안에 들어야 합니다` : '', win ? 'good' : 'bad'); hud.phase('over'); held.clear();
-      if (deps.sound.sfx) (win ? deps.sound.sfx.playVictoryFanfare : deps.sound.sfx.playDeathFlatline)(); sound.hush(); if (win) confetti();
+      sound.finish(win); sound.hush(); if (win) confetti();
     }
     function report() {
       const e = me.e, old = best(), fast = e.laps.length ? Math.min(...e.laps) : 0, record = e.done && (!old || e.time < old); if (record) best(e.time); const pts = e.done ? cfg.points[Math.min(e.place, cfg.points.length) - 1] : 0; if (pts) deps.award(pts); S.result = S.win ? 'victory' : 'wasted';
@@ -102,20 +102,20 @@
     }
     function input(car) { const I = car.input; I.steer = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0); I.brake = held.has('brake') ? 1 : 0; I.gas = !I.brake && (held.has('gas') || touch()) ? 1 : 0; I.drift = held.has('drift'); I.turbo = held.has('turbo'); } // 터치에서는 가속이 자동이다
     function count() { // 3 · 2 · 1 · 출발
-      input(me.car); const n = Math.ceil(COUNT - S.t); if (n < S.n && n <= 3) { S.n = n; if (n > 0) { hud.call(String(n), '', 'count'); sound.count(false); } } if (S.t < COUNT) return; S.phase = 'race'; S.t = 0; hud.call('출발!', '', 'good'); sound.count(true);
+      input(me.car); const n = Math.ceil(COUNT - S.t); if (n < S.n && n <= 3) { S.n = n; if (n > 0) { hud.call(String(n), '', 'count'); sound.count(false); } } if (S.t < COUNT) return; S.phase = 'race'; S.t = 0; hud.call('출발!', '', 'good'); sound.count(true); window.ApexStory.cue('start');
     }
     function drive(dt) {
       const cars = actors.map(a => a.car), over = S.phase === 'over';
       actors.forEach(a => {
         const c = a.car; c.ghost = Math.max(0, (c.ghost || 0) - dt); const auto = !a.me || over; if (!auto) input(c); else if (a.driver.think(dt, { cars, events, gap: a.me ? 0 : a.e.prog - me.e.prog })) respawn(a);
-        if (a.e.done) { c.input.turbo = false; if (c.vf > 17) { c.input.gas = 0; c.input.brake = c.vf > 24 ? 1 : 0; } } const boost0 = c.boosting; P.advance(c, track, dt); if (c.boosting && !boost0 && a.me) sound.fx('slash', 0, null);
+        if (a.e.done) { c.input.turbo = false; if (c.vf > 17) { c.input.gas = 0; c.input.brake = c.vf > 24 ? 1 : 0; } } const boost0 = c.boosting; P.advance(c, track, dt); if (c.boosting && !boost0 && a.me && !deps.sound.sfx.sample) sound.fx('slash', 0, null);
       });
       P.bump(cars); events.step(dt, cars); events.broke.forEach(b => { for (let i = 0; i < 14; i++) { _a.set(b.x, b.y, b.z); _b.set((Math.random() - 0.5) * 9, 2 + Math.random() * 5, (Math.random() - 0.5) * 9); fx.puff(_a, _b, { size0: 0.9, size1: 0.3, life: 0.7, color: 0xffffff, color1: 0xdce8f6, a: 0.95, grav: 14 }); } if (near(b) < 45) sound.crunch(); });
       actors.forEach(feel); race.step(dt); if (over) return; const e = me.e;
-      if (e.laps.length > (S.lapSeen || 0)) { sound.lap(); if (!e.done) { const last = e.laps.length === cfg.laps - 1; hud.call(last ? '마지막 바퀴!' : `${e.laps.length + 1}바퀴째`, Rules.clock(e.laps[e.laps.length - 1]), 'good'); if (last) sound.tempo = 156; } } S.lapSeen = e.laps.length;
+      if (e.laps.length > (S.lapSeen || 0)) { sound.lap(); if (!e.done) { const last = e.laps.length === cfg.laps - 1; hud.call(last ? '마지막 바퀴!' : `${e.laps.length + 1}바퀴째`, Rules.clock(e.laps[e.laps.length - 1]), 'good'); window.ApexStory.cue(last ? 'last' : 'lap'); if (last) sound.tempo = 156; } } S.lapSeen = e.laps.length;
       if (me.car.lostT > 1) respawn(me); const left = cfg.limit - race.time; if (left < 10 && Math.ceil(left) !== S.tick) { S.tick = Math.ceil(left); sound.tick(); }
       if (e.done) finish(e.place <= cfg.clear); else if (left <= 0) finish(false, '시간 종료!');
-      const T = events.train; if (T) { const far = near(track.train); if (T.warn && far < 110) { sound.bell(1 - far / 120); if (!S.warned) { S.warned = true; sound.horn(1 - far / 140); } } if (!T.warn) S.warned = false; }
+      const T = events.train; if (T) { const far = near(track.train); if (T.warn && far < 110) { sound.bell(1 - far / 120); if (!S.warned) { S.warned = true; sound.horn(1 - far / 140); } } if (far < 90 && (T.warn || T.on)) sound.train(1 - far / 90); if (!T.warn) S.warned = false; }
     }
     const near = q => Math.hypot(q.x - me.car.x, q.z - me.car.z);
     // 부딪히고 떨어진 느낌: 흔들림, 불꽃, 눈

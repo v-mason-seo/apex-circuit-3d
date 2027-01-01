@@ -19,6 +19,7 @@
       onBossArrival,
       onMatchEndCinematic,
       getMatchMetrics,
+      music, // (곡 이름을 정하고 튼다) => 틀었으면 true. 없거나 못 틀면 아래 합성음 반주를 쓴다
       showToast
     } = deps;
     const curArena = () => (getArenaSystem ? getArenaSystem() : arenaSystem);
@@ -59,6 +60,7 @@
       if (!inMatch || director.matchState !== 'playing' || !isSoundOn()) return;
       const ctx = getAudioCtx();
       if (!ctx || ctx.state !== 'running') return;
+      if (music && music(director.wantedLevel, director.feverTimer > 0)) return;
 
       const bpm = 112 + (director.wantedLevel - 1) * 6.5 + (director.feverTimer > 0 ? 8 : 0);
       const stepDur = 60 / bpm / 2; // 8th-note pulse
@@ -443,15 +445,17 @@
         <div><span>작전 시간</span><b>${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}</b></div>
         <div class="${isWin ? 'highlight' : ''}"><span>${modeCardLabel} · 획득</span><b>${modeCardVal} · +${ptsEarned.toLocaleString()}P</b></div>
       `;
-      ov.classList.add('open');
+      openReport(ov, isWin && isStage, met.stageNo);
     }
+    // 스테이지를 깼으면 마무리 이야기를 먼저 보여 준다
+    function openReport(ov, story, no) { const open = () => ov.classList.add('open'); if (story) window.ApexStory.outro(no, open); else open(); }
 
     // 지프 스테이지(ride-run.js)의 결과를 같은 화면에 보여 준다
     function showReport({ win, grade, stage, sub, line, stats, title, eyebrow }) {
       const $ = id => document.getElementById(id), ov = $('match-result-overlay'); ov.classList.remove('is-victory', 'is-wasted'); ov.classList.add(win ? 'is-victory' : 'is-wasted');
       $('mr-eyebrow').textContent = eyebrow || (win ? `STAGE ${stage.no} · ${stage.name}` : `STAGE ${stage.no} · 작전 실패`); $('mr-title').textContent = title || (win ? 'STAGE CLEAR' : 'WASTED'); $('mr-title').style.color = win ? '#facc15' : '#ef4444';
       $('mr-subtitle').textContent = sub; $('mr-rank-letter').textContent = grade; $('mr-rank').textContent = line; $('mr-stats').innerHTML = stats.map(([k, v], i) => `<div class="${win && i === stats.length - 1 ? 'highlight' : ''}"><span>${k}</span><b>${v}</b></div>`).join('');
-      offerNext(win, stage.no); ov.classList.add('open');
+      offerNext(win, stage.no); openReport(ov, win, stage.no);
     }
     // 클리어했고 다음 스테이지가 있을 때만 버튼을 보인다
     function offerNext(win, no) { const b = document.getElementById('btn-mr-next'); if (b) b.hidden = !(win && window.ApexStages.list().some(s => s.no > no)); }
