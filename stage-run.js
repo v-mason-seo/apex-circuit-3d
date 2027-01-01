@@ -22,12 +22,16 @@
 
     /* ------------------------------ 레벨 ------------------------------ */
     function applyLevel() { fps.maxHp = (100 + LEVEL.hp * (S.level - 1)) * (fps.hpMul || 1); fps.critChance = Math.min(LEVEL.critMax, LEVEL.critBase + LEVEL.crit * (S.level - 1)); fps.critMult = LEVEL.multBase + LEVEL.mult * (S.level - 1); }
+    // 스테이지가 정한 버티는 힘 (stages/stage-NN.js 의 guard). 정하지 않았으면 기본값
+    const guard = () => (S.active && STAGE.guard) || {}, levelHeal = () => guard().levelHeal || LEVEL.heal;
+    const hurtMul = () => { const g = guard(), rm = S.boss ? arena().getRooms()[S.boss.roomId] : S.fight ? S.fight.rm : S.zone; return (g.hurt || 1) + (g.hurtPerDepth || 0) * Math.max(0, ((rm && rm.depth) || 1) - 1); };
+    const regenMul = () => { const k = guard().fightRegen; return k !== undefined && (S.fight || (S.boss && !S.over)) ? k : 1; };
     function gainXp(n) {
       S.xp += n; let ups = 0; while (S.xp >= LEVEL.need(S.level)) { S.xp -= LEVEL.need(S.level); S.level++; ups++; }
       if (ups) {
-        applyLevel(); if (fps.hp > 0) fps.hp = Math.max(fps.hp, Math.min(fps.maxHp, fps.hp + LEVEL.heal * ups));
+        applyLevel(); if (fps.hp > 0) fps.hp = Math.max(fps.hp, Math.min(fps.maxHp, fps.hp + levelHeal() * ups));
         const el = $('stage-levelup'); if (el) { el.innerHTML = `<b>LEVEL UP!</b><span>LV.${S.level} · 최대 체력 ${fps.maxHp} · 치명타 ${pct(fps.critChance)}</span>`; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
-        ctx.sound('level'); ctx.feed(`★ 레벨 ${S.level} 달성! 체력 ${LEVEL.heal * ups} 회복 · 최대 체력 +${LEVEL.hp * ups} · 치명타 +${Math.round(LEVEL.crit * 100 * ups)}%`, 'head'); ctx.ring(new THREE.Vector3(fps.pos.x, 0.2, fps.pos.z), 0xffc815, 14);
+        ctx.sound('level'); ctx.feed(`★ 레벨 ${S.level} 달성! 체력 ${levelHeal() * ups} 회복 · 최대 체력 +${LEVEL.hp * ups} · 치명타 +${Math.round(LEVEL.crit * 100 * ups)}%`, 'head'); ctx.ring(new THREE.Vector3(fps.pos.x, 0.2, fps.pos.z), 0xffc815, 14);
       }
       syncHud();
     }
@@ -245,7 +249,7 @@
     window.addEventListener('resize', () => { if (S.panel) drawPanel(); });
 
     const metrics = () => ({ isStage: S.active, stageNo: STAGE.no, stageName: STAGE.name, bossName: STAGE.boss.name, level: S.level, guns: S.gunsFound, crits: S.crits, clearedRooms: S.active ? arena().getRooms().filter(r => S.seen.has(r.id)).length : 0, totalRooms: S.active ? arena().getRooms().length : 0, bossSeen: !!S.boss });
-    return { S, items, summon, gunPower, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, bossAlive: () => !!S.boss && !S.over, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
+    return { S, items, summon, gunPower, guard, hurtMul, regenMul, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, bossAlive: () => !!S.boss && !S.over, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
   }
   window.ApexStageRun = { createStageRun, FOES, LEVEL };
 })();

@@ -8,6 +8,15 @@ window.ApexStages.add({
   blastJump: true, // 발밑에서 폭발을 일으키면 몸이 떠오른다
   knifeHeal: 20,   // 나이프로 마무리하면 회복하는 체력
 
+  // 플레이어가 버티는 힘. 적지 않은 스테이지는 예전 그대로다
+  guard: {
+    hurt: 1.1, hurtPerDepth: 0.07, // 받는 피해에 곱하는 값. 방이 깊어질 때마다 hurtPerDepth 만큼 커진다
+    absorb: 0.5,     // 방탄이 대신 받는 비율 (기본 0.65)
+    fightRegen: 0,   // 문이 잠긴 전투와 보스전에서 저절로 회복하는 속도의 배율
+    drain: 3,        // 흡혈·방탄 흡수로 1초에 회복할 수 있는 최대량
+    levelHeal: 20    // 레벨이 오를 때 회복하는 체력 (기본 40)
+  },
+
   map: {
     mainRooms: 8,
     sideRooms: ['treasure', 'elite', 'rest', 'treasure'],

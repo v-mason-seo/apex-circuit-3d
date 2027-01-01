@@ -1175,7 +1175,7 @@
     const skills = window.ApexWeaponSkills.createSkillSystem({
       scene, fps, enemies, catalog: weaponsHD.WEAPON_CATALOG, hurt: hurtEnemy, los: (a, b) => !wallBetween(a, b),
       magSize: wId => getWeaponMods(wId).magSize, tracer: (a, b, c, w) => spawnTracerStreak(a, b, c, w), ring: skillRing, boom: skillBoom, sound: playFxSound,
-      pickupMesh: gunModel, refresh: () => updateFPSHud(),
+      pickupMesh: gunModel, refresh: () => updateFPSHud(), drainCap: () => stage.guard().drain,
       rocket(pos, dir) {
         const mesh = createFlyingRocketMesh(); mesh.scale.setScalar(0.55); mesh.position.copy(pos); scene.add(mesh);
         activeRockets.push({ mesh, pos: pos.clone(), vel: dir.clone().multiplyScalar(62), life: 3, smokeAcc: 0, radius: 5, mini: true, homing: true });
@@ -2584,10 +2584,11 @@
       fps.lastDamageTime = tSec;
       fps.damageFlash = 1.0;
       fps.camShake = Math.min(0.28, fps.camShake + 0.10);
+      if (stage.active) amount = Math.round(amount * stage.hurtMul());
       if (attackerPos) showDirectionalDamage(attackerPos);
       playHitSfx('hurt', attackerPos);
       if (fps.armor > 0) {
-        const absorb = Math.min(fps.armor, Math.ceil(amount * 0.65));
+        const absorb = Math.min(fps.armor, Math.ceil(amount * (stage.guard().absorb || 0.65)));
         fps.armor -= absorb;
         fps.hp -= (amount - absorb);
       } else {
@@ -5191,8 +5192,9 @@
         if (vig) vig.style.opacity = String(fps.damageFlash * 0.85);
       }
       if (tSec - fps.lastDamageTime > 3.8 && (fps.hp < fps.maxHp || fps.armor < fps.maxArmor)) {
-        if (fps.hp < fps.maxHp) fps.hp = Math.min(fps.maxHp, fps.hp + 12 * dt); // 메가 체력으로 넘친 몫은 깎지 않는다
-        fps.armor = Math.min(fps.maxArmor, fps.armor + 9 * dt);
+        const regen = stage.regenMul(); // 스테이지에 따라 전투 중에는 느려지거나 멈춘다
+        if (fps.hp < fps.maxHp) fps.hp = Math.min(fps.maxHp, fps.hp + 12 * regen * dt); // 메가 체력으로 넘친 몫은 깎지 않는다
+        fps.armor = Math.min(fps.maxArmor, fps.armor + 9 * regen * dt);
         updateFPSHud();
       }
       if (hitMarkerTimer > 0) { hitMarkerTimer -= rawDt; if (hitMarkerTimer <= 0) { const hm = document.getElementById('fps-hitmarker'); if (hm) hm.classList.remove('show', 'gold', 'kill', 'pop'); } }

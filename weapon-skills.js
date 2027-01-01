@@ -72,7 +72,7 @@
   function createSkillSystem(ctx) {
     const { fps, enemies, scene } = ctx, unlocked = new Set(TEST_MODE ? SKILLS.map(s => s.id) : []);
     const holes = [], thrown = [], timers = [], bits = [], spareBits = [], mites = [];
-    const fresh = { frenzy: 0, frenzyT: 0, shots: 0, holeCd: 0, quadT: 0, heat: 0, heatT: 0, speed: 0 }, state = { ...fresh }, last = { x: 0, z: 0 };
+    const fresh = { frenzy: 0, frenzyT: 0, shots: 0, holeCd: 0, quadT: 0, heat: 0, heatT: 0, speed: 0, drain: 0, soak: 0 }, state = { ...fresh }, last = { x: 0, z: 0 };
     const chest = b => new THREE.Vector3(b.pos.x, b.pos.y + 1.15 * ((b.rig && b.rig.stature) || 1), b.pos.z);
     const noSkills = [], active = wId => (fps.pvpDuelMode || !fps.guns[wId] ? noSkills : fps.guns[wId].skills); // 1:1 결투는 공정하게 스킬 없이
     const has = (wId, id) => active(wId).includes(id);
@@ -143,13 +143,16 @@
     }
     function heal(n) { if (fps.hp > 0 && fps.hp < fps.maxHp) { fps.hp = Math.min(fps.maxHp, fps.hp + n); } }
 
+    // 스테이지가 1초 회복량을 정했으면 그만큼만 꺼내 쓴다. 쓴 양은 update 에서 시간이 지나며 다시 찬다
+    function draw(k, n) { const cap = ctx.drainCap(); if (!cap) return n; const got = Math.max(0, Math.min(n, cap - state[k])); state[k] += got; return got; }
+
     // shot: 같은 방아쇠에서 나온 산탄이 확률 효과를 여러 번 터뜨리지 않도록 공유하는 묶음
     function onHit(wId, bot, dmg, isHead, point, shot) {
       const list = active(wId); if (!list.length) return;
       const seen = shot.procs || (shot.procs = new Set()), first = !seen.has(bot); seen.add(bot);
       const meta = ctx.catalog[wId], full = meta.damage * (meta.pellets || 1), f = fx(bot);
-      if (list.includes('vampire')) heal(dmg * 0.06);
-      if (list.includes('leech') && fps.hp > 0) fps.armor = Math.min(fps.maxArmor, fps.armor + dmg * 0.06);
+      if (list.includes('vampire')) heal(draw('drain', dmg * 0.06));
+      if (list.includes('leech') && fps.hp > 0) fps.armor = Math.min(fps.maxArmor, fps.armor + draw('soak', dmg * 0.06));
       if (list.includes('execute') && bot.alive && !bot.isBoss && bot.hp < bot.maxHp * (bot.isHvt ? 0.1 : 0.2)) { ctx.ring(chest(bot), BY_ID.execute.hex, 5); ctx.sound('slash'); ctx.hurt(bot, bot.hp + 1, { color: '#ff5a4a', name: '처형' }); }
       if (list.includes('headhunter') && isHead && first && !shot.refund) { shot.refund = true; fps.mags[wId] = Math.min(ctx.magSize(wId), fps.mags[wId] + 2); fps.ammo = fps.mags[wId]; }
       if (list.includes('cryo') && bot.alive) { f.ice += dmg * (bot.K && bot.K.hp > 1.6 ? 0.5 : 1); f.chill = 3; if (f.ice > Math.min(130, bot.maxHp * 0.42) && f.frozen <= 0) { f.frozen = 2.6; f.ice = 0; ctx.sound('freeze'); ctx.ring(chest(bot), BY_ID.cryo.hex, 4); } }
@@ -225,6 +228,7 @@
 
     function update(dt) {
       if (state.holeCd > 0) state.holeCd -= dt;
+      const refill = (ctx.drainCap() || 0) * dt; state.drain = Math.max(0, state.drain - refill); state.soak = Math.max(0, state.soak - refill);
       if (state.quadT > 0) { state.quadT -= dt; if (state.quadT <= 0) ctx.refresh(); }
       if (state.heatT > 0) state.heatT -= dt; else if (state.heat > 0) state.heat = Math.max(0, state.heat - dt * 1.4);
       if (dt > 0) { const v = Math.hypot(fps.pos.x - last.x, fps.pos.z - last.z) / dt; last.x = fps.pos.x; last.z = fps.pos.z; state.speed += (Math.min(24, v) - state.speed) * Math.min(1, dt * 6); }
