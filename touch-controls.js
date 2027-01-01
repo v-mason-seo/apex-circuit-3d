@@ -62,10 +62,11 @@
 
   /* 버튼에 남은 개수와 상태를 적는다 (fps-system.js 의 updateFPSHud 가 부른다) */
   const put = (id, n, off, live) => { const el = $(id); if (!el) return; const i = el.querySelector('i'), t = String(n); if (i && i.textContent !== t) i.textContent = t; el.classList.toggle('off', !!off); el.classList.toggle('live', !!live); };
-  function sync(fps) {
+  function sync(fps, mag) {
     if (!on()) return;
     put('mfps-frag', fps.utilities.frag || 0, !fps.utilities.frag); put('mfps-recon', fps.utilities.recon || 0, !fps.utilities.recon); put('mfps-heal', fps.medkits, !fps.medkits);
     put('mfps-dash', '◆'.repeat(Math.max(0, fps.dashCharges)) || '◇', fps.dashCharges <= 0); put('mfps-ads', '', false, fps.ads);
+    put('mfps-reload', '', mag.off); $('mfps-reload').classList.toggle('low', mag.low);
     const bt = $('mfps-bt'); if (bt) { bt.style.setProperty('--p', Math.round(fps.btEnergy / fps.maxBtEnergy * 100)); bt.classList.toggle('off', fps.btEnergy < 12); bt.classList.toggle('live', fps.bulletTimeActive); }
   }
   window.ApexTouch = { on, wire, sync, key: k => (on() ? '' : k) };

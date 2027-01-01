@@ -35,6 +35,7 @@ body.ride-mode #touch-pad, body.death-cine #touch-pad, body:has(#fps-pause-overl
 #mfps-dash { --x: 34; --y: 98; }
 #mfps-ads { --x: 60; --y: 162; }
 #mfps-reload { --x: 124; --y: 186; }
+#mfps-reload.low { background: rgba(214, 48, 28, 0.85); outline-color: var(--toon-yellow); animation: tpReady 0.45s ease-in-out infinite alternate; }
 #mfps-frag { --x: 184; --y: 150; }
 #mfps-ult { --x: 200; --y: 88; background: conic-gradient(var(--hc, #ffc815) calc(var(--p, 0) * 1%), rgba(30, 26, 23, 0.7) 0); }
 #mfps-ult.gold { outline-color: var(--toon-yellow); animation: tpReady 0.7s ease-in-out infinite alternate; }

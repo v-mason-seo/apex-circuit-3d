@@ -4054,7 +4054,14 @@
         el.classList.toggle('empty', cnt <= 0);
         if (iEl) iEl.textContent = String(cnt);
       });
-      window.ApexTouch.sync(fps);
+      // 탄창이 30% 이하로 남으면 비기 전에 장전하라고 알린다 (세 발 이하인 총은 다 쏘면 저절로 장전되므로 뺀다)
+      const gunOut = !fps.meleeOut && !fps.dual, mag = getWeaponMods(wId).magSize, left = fps.mags[wId];
+      const low = gunOut && !fps.reloading && left > 0 && left <= Math.floor(mag * 0.3);
+      const hintEl = document.getElementById('fps-reload-hint'), rlSlot = document.getElementById('util-reload');
+      if (ammoEl) ammoEl.classList.toggle('low', low);
+      if (hintEl) { hintEl.textContent = `${window.ApexTouch.key('[R] ')}장전하세요`; hintEl.classList.toggle('show', low); }
+      if (rlSlot) { rlSlot.classList.toggle('armed', low); rlSlot.classList.toggle('empty', !gunOut || fps.reloading || left >= mag); }
+      window.ApexTouch.sync(fps, { low, off: !gunOut || fps.reloading || left >= mag });
     }
 
     const _segRay = new THREE.Raycaster();

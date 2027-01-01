@@ -140,6 +140,10 @@ body.in-game #fps-weapon-name { font-size: 25px; }
 body.in-game #fps-weapon-cat { font-size: 15px; color: #4cc9ff; }
 body.in-game #fps-ammo-cur { font-size: 66px; color: var(--toon-yellow); }
 body.in-game #fps-ammo-max { font-size: 27px; color: #fff; }
+body.in-game #fps-ammo-cur.low { color: #ff4b3a; }
+/* 탄창이 거의 비었을 때 조준점 아래에 뜨는 장전 안내 */
+#fps-reload-hint { position: fixed; left: 50%; top: calc(50% + 52px); transform: translateX(-50%); z-index: 37; pointer-events: none; white-space: nowrap; font: 400 20px/1 var(--toon-font); color: #ff6a50; text-shadow: var(--ink-text-sm); opacity: 0; }
+#fps-reload-hint.show { opacity: 1; }
 body.in-game #fps-target-score { font-size: 21px; }
 #fps-zone-status, #fps-obj-title { font-size: 17px; color: #fff; }
 #fps-obj-title { color: var(--toon-yellow); }
