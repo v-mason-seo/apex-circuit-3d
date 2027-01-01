@@ -709,7 +709,8 @@
             <div><kbd>A D / 좌우 화살표</kbd><span>조향</span></div>
             <div><kbd>SPACE</kbd><span>드리프트 (꺾으면서 누르기)</span></div>
             <div><kbd>SHIFT</kbd><span>터보 (시간이 지나면 다시 참)</span></div>
-            <div><kbd>R</kbd><span>트랙으로 복귀</span></div>
+            <div><kbd>F</kbd><span>꼬챙이 (옆이나 뒤에 붙은 적 찌르기)</span></div>
+            <div><kbd>R / C</kbd><span>길로 복귀 / 시점 바꾸기</span></div>
           </div>
           <div class="pause-keys-list foot-keys">
             <div><kbd>LMB / RMB</kbd><span>사격 / 정조준</span></div>
@@ -1161,6 +1162,7 @@
     <div id="stage-level"><b id="stage-lv">LV.1</b><div class="sl-track"><div id="stage-xp-fill"></div></div><span id="stage-crit"></span></div>
     <div id="stage-levelup" aria-live="polite"></div>
     <div id="stage-map-hint">지도 [M]</div>
+    <div id="stage-buffs"></div>
   </div>
   <div id="stage-panel" role="dialog" aria-label="지도와 가방" data-view="map">
     <div class="sp-top">
@@ -1197,9 +1199,12 @@
   <script src="arena-map.js"></script>
   <script src="sector8-map.js"></script>
   <script src="dungeon-map.js"></script>
+  <script src="hive-map.js"></script>
+  <script src="arsenal.js"></script>
   <script src="weapons-hd.js"></script>
   <script src="combat-director.js"></script>
   <script src="demon-rig.js"></script>
+  <script src="hive-rig.js"></script>
   <script src="enemy-ai.js"></script>
   <script src="weapon-skills.js"></script>
   <script src="gun-loot.js"></script>
@@ -1207,9 +1212,11 @@
   <script src="stages/stage-01.js"></script>
   <script src="stages/stage-02.js"></script>
   <script src="stages/stage-03.js"></script>
+  <script src="stages/stage-04.js"></script>
   <script src="stages/story.js"></script>
   <script src="story.js"></script>
   <script src="boss-fight.js"></script>
+  <script src="stage-items.js"></script>
   <script src="stage-run.js"></script>
   <script src="player-heroes.js"></script>
   <script src="fps-system.js"></script>
@@ -1228,11 +1235,12 @@
   <script src="race-look.js"></script>
   <script src="race-shapes.js"></script>
   <script src="race-landmarks.js"></script>
-  <script src="race-village.js"></script>
+  <script src="race-wasteland.js"></script>
   <script src="race-models.js"></script>
   <script src="race-rules.js"></script>
   <script src="race-ai.js"></script>
   <script src="race-events.js"></script>
+  <script src="race-combat.js"></script>
   <script src="race-sound.js"></script>
   <script src="race-hud.js"></script>
   <script src="race-run.js"></script>

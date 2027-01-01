@@ -1949,8 +1949,7 @@
       r.toneMapping = THREE.NoToneMapping;
       r.outputEncoding = THREE.LinearEncoding;
 
-      const look = this.look, sceneRT = look ? look.target(this) : this.sceneRT; // look: 만화풍 대신 쓰는 후처리 (race-look.js)
-      r.setRenderTarget(sceneRT);
+      r.setRenderTarget(this.sceneRT);
       if (!this._verifiedFBO) {
         this._verifiedFBO = true;
         const gl = r.getContext();
@@ -1970,7 +1969,7 @@
       if (!this.lite) {
         // Pass 1: Bright pass -> bloomA (half res)
         this.quadMesh.material = this.brightMat;
-        this.brightMat.uniforms.tDiffuse.value = sceneRT.texture;
+        this.brightMat.uniforms.tDiffuse.value = this.sceneRT.texture;
         r.setRenderTarget(this.bloomA);
         r.render(this.quadScene, this.quadCam);
 
@@ -2010,7 +2009,6 @@
         r.render(this.quadScene, this.quadCam);
       }
 
-      if (look) { look.compose(this, camera, sceneRT); r.toneMapping = prevTone; r.outputEncoding = prevEnc; return; }
 
       // Pass 4: Final Filmic Composite to Screen
       this.quadMesh.material = this.compMat;

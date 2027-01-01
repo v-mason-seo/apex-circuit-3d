@@ -8,8 +8,6 @@
 (function () {
   'use strict';
   const C = THREE.ShaderChunk;
-  // 바꾸기 전의 원본. 만화풍을 쓰지 않는 재질(race-look.js)이 이것으로 되돌린다
-  window.ApexToonRaw = {}; ['map_fragment', 'normal_fragment_maps', 'shadowmap_pars_fragment', 'lights_physical_pars_fragment', 'lights_physical_fragment', 'lights_fragment_maps', 'lights_fragment_end', 'tonemapping_fragment'].forEach(k => { window.ApexToonRaw[k] = C[k]; });
 
   // three 버전이 바뀌어 원본 문자열이 달라지면 조용히 깨지지 않도록 경고를 남긴다
   function patch(chunk, find, replacement) {

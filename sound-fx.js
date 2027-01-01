@@ -850,8 +850,24 @@
       barrett:  { gain: 1.0,  rev: 0.30, thump: [100, 27, 0.32, 0.60], duck: 0.5 },
       launcher: { gain: 0.9,  rev: 0.22, thump: [92, 28, 0.30, 0.45], duck: 0.6 }
     };
+    // arsenal.js 의 총: 녹음 몇 개를 겹쳐 총마다 전혀 다른 소리를 만든다. [이름, 크기, 빠르기, 그 밖의 값]
+    const MIXES = {
+      twin:    { duck: 0.45, thump: [105, 27, 0.34, 0.75], play: [['shotgun', 1.1, 0.78, { rev: 0.34 }], ['barrett', 0.5, 0.8, { delay: 0.012 }], ['boom', 0.22, 1.7, { dur: 0.5, fade: 0.4 }]] },
+      gatling: { duck: 0.85, thump: [150, 60, 0.05, 0.22], play: [['ar', 0.72, 1.16, { dur: 0.14, fade: 0.1 }], ['metal', 0.10, 1.8, { hp: 1500, dur: 0.07 }]] },
+      plasma:  { duck: 0.85, thump: [260, 70, 0.10, 0.30], play: [['orb', 0.75, 1.7, { dur: 0.24, fade: 0.16 }], ['zap', 0.28, 0.75, { dur: 0.16, lp: 5200 }]] },
+      nail:    { duck: 0.85, thump: [190, 90, 0.05, 0.24], play: [['rack', 0.5, 1.7, { dur: 0.09 }], ['metal', 0.32, 1.5, { dur: 0.13, hp: 700 }], ['pistol', 0.30, 1.3, { dur: 0.10, hp: 500 }]] },
+      arc:     { duck: 0.9, play: [['zap', 0.20, 1.15, { dur: 0.10, fade: 0.06 }]] },
+      rail:    { duck: 0.4, thump: [180, 30, 0.42, 0.6], play: [['beam', 0.7, 1.9, { dur: 0.9, fade: 0.6, rev: 0.4 }], ['barrett', 0.55, 1.35, { hp: 300 }], ['zap', 0.5, 0.6, { delay: 0.05, rev: 0.3 }]] },
+      lobber:  { duck: 0.7, thump: [140, 40, 0.18, 0.6], play: [['launcher', 0.55, 1.5, { dur: 0.3, fade: 0.2 }], ['whoosh', 0.3, 1.2], ['shell', 0.3, 0.9, { delay: 0.16 }]] },
+      doom:    { duck: 0.3, play: [['cannon', 0.8, 2.2, { dur: 1.0, fade: 0.3 }], ['hole', 0.5, 1.5]] },
+      magnum:  { duck: 0.55, thump: [140, 36, 0.20, 0.6], play: [['barrett', 0.75, 1.32, { rev: 0.4 }], ['pistol', 0.6, 0.78], ['click', 0.3, 0.9, { delay: 0.18 }]] },
+      saw:     { duck: 0.75, thump: [120, 50, 0.12, 0.4], play: [['metal', 0.55, 0.9, { rev: 0.25 }], ['whoosh', 0.55, 1.4], ['launcher', 0.25, 1.6, { dur: 0.2 }]] },
+      flame:   { duck: 0.95, play: [['rocket', 0.13, 0.8, { dur: 0.2, fade: 0.14, lp: 2600 }]] }
+    };
     const shotAt = {}; // 연사: 앞 총성의 긴 꼬리가 쌓여 뭉개지지 않게 쏘는 간격에 맞춰 줄인다
     function gunshot(type, gainScale = 1, suppressed = false, at = null) {
+      const X = MIXES[type], mx = X && has('zap') && mixNow();
+      if (mx) { X.play.forEach(([n, g, rate, o]) => mx.play(n, { gain: g * gainScale * (at ? 0.42 : 1), rate, spread: 0.04, rev: 0.12, pri: !at, ...(at ? { pan: at.pan, dist: at.dist } : null), ...o })); if (!at) { if (X.thump) mx.thump(X.thump[0], X.thump[1], X.thump[2], X.thump[3] * gainScale); mx.duck(X.duck, 0.14); } return; }
       const G = GUNS[type] || GUNS.ar, name = GUNS[type] ? type : 'ar', m = has(name) && mixNow();
       if (!m) return playGunshot(type, gainScale, suppressed);
       if (at) { // 적의 총소리: 방향이 들리고, 내 총과 타격음을 덮지 않게 작고 먹먹하게
@@ -911,6 +927,7 @@
     // 적의 목소리: 덩치가 클수록 낮고 굵게
     const VOICE = {
       imp: ['die', 1.12], psycho: ['dieman', 1.08], sniper: ['dieman', 0.95], marauder: ['dieman', 0.82], bomber: ['dieman', 1.18], baron: ['diebig', 0.88], pinky: ['diebig', 1.12],
+      ripper: ['die', 1.3], mite: ['die', 1.6], spitter: ['die', 0.92], wasp: ['die', 1.5], burrower: ['diebig', 1.2], ghoul: ['dieman', 0.7], brood: ['diebig', 0.8], storm: ['diebig', 0.66], hulk: ['roar', 0.9],
       mancubus: ['diebig', 0.72], gazer: ['diebig', 0.95], skull: ['die', 1.4], brute: ['diebig', 0.8], BOSS: ['roar', 0.6]
     };
     let voiceAt = -1;
@@ -976,7 +993,10 @@
       hole:    m => o => m.play('hole', { ...o, gain: 0.9 }), nova: m => o => { m.play('nova', { ...o, gain: 0.95, pri: true }); m.duck(0.5, 0.5); },
       orb:     m => o => m.play('orb', { ...o, gain: 0.6, spread: 0.07, rev: 0.12 }), fuse: m => o => m.play('fuse', { ...o, gain: 0.65 }), spawn: m => o => m.play('spawn', { ...o, gain: 0.7 }),
       cannon:  m => o => { m.play('cannon', { ...o, gain: 1, spread: 0, pri: true }); m.duck(0.5, 3); }, beam: m => o => { m.play('beam', { ...o, gain: 1, spread: 0.02, pri: true }); m.duck(0.25, 1.4); },
-      page:    m => o => m.play('page', { ...o, gain: 0.6 })
+      page:    m => o => m.play('page', { ...o, gain: 0.6 }),
+      clink:   m => o => m.play('metal', { ...o, gain: 0.3, rate: 1.3, dur: 0.3, spread: 0.08 }), pad: m => o => { m.play('pad', { ...o, gain: 0.8 }); m.play('whoosh', { ...o, gain: 0.5, rate: 0.8 }); }, sizzle: m => o => m.play('hiss', { ...o, gain: 0.4, rate: 1.3, dur: 0.6, fade: 0.4 }),
+      key:     m => o => { m.play('unlock', { ...o, gain: 0.7, spread: 0 }); m.play('level', { ...o, gain: 0.5, rate: 1.3, spread: 0, delay: 0.1 }); }, power: m => o => { m.play('nova', { ...o, gain: 0.9, rate: 0.8, pri: true }); m.play('roar', { ...o, gain: 0.35, rate: 1.1 }); m.duck(0.4, 0.8); },
+      screech: m => o => { m.play('growl', { ...o, gain: 0.6, rate: 1.7, spread: 0.1, rev: 0.25 }); m.play('hiss', { ...o, gain: 0.2, rate: 1.6, dur: 0.4, fade: 0.3 }); }, squelch: m => o => { m.play('gore', { ...o, gain: 0.5, rate: 0.9, spread: 0.1 }); }, quake: m => o => { m.play('slam', { ...o, gain: 0.8, rate: 0.7, rev: 0.3 }); m.play('stone', { ...o, gain: 0.5, rate: 0.7, delay: 0.05 }); m.thump(80, 30, 0.4, 0.4); }
     };
     function fx(name, at = null) {
       const f = FX[name], m = f && has('spark') && mixNow(); if (!m) return false;

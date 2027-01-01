@@ -74,7 +74,7 @@
 
   function createRideMap() {
     let L = 0, table = [], end = null, chunks = [], fires = [], gates = [], spots = [], group = null, seedNow = -1;
-    const MAT = { get city() { return (this._c = this._c || new THREE.MeshStandardMaterial({ vertexColors: true, map: grime(), roughness: 0.95, metalness: 0 })); }, get road() { return (this._r = this._r || new THREE.MeshStandardMaterial({ map: asphalt(true), roughness: 0.93, metalness: 0 })); }, get lot() { return (this._l = this._l || new THREE.MeshStandardMaterial({ map: asphalt(false), roughness: 0.95, metalness: 0 })); } };
+    const MAT = { get city() { return cityMat(); }, get road() { return (this._r = this._r || new THREE.MeshStandardMaterial({ map: asphalt(true), roughness: 0.93, metalness: 0 })); }, get lot() { return (this._l = this._l || new THREE.MeshStandardMaterial({ map: asphalt(false), roughness: 0.95, metalness: 0 })); } };
 
     // 완만하게 굽은 길을 2m 간격 표로 만든다
     const bend = s => 0.34 * Math.sin(s / 150) + 0.22 * Math.sin(s / 71 + 0.4) - 0.22 * Math.sin(0.4);
@@ -173,5 +173,7 @@
   // 도로 길이와 정차 지점은 스테이지 파일의 구간 목록에서 계산한다
   const roadLength = st => st.legs.reduce((a, g) => a + (g.len || 0), 0) + 40;
   const gatesOf = st => { let s = 0; const out = []; st.legs.forEach(g => { s += g.len || 0; if (g.type === 'hold') out.push(s + 9.5); }); return out; };
-  window.ApexRideMap = { createRideMap, roadLength, gatesOf, ORBIT, ROAD, FRONT, START };
+  // 레이싱 스테이지가 함께 쓰는 벽 재질
+  let wall = null; const cityMat = () => (wall = wall || new THREE.MeshStandardMaterial({ vertexColors: true, map: grime(), roughness: 0.95, metalness: 0 }));
+  window.ApexRideMap = { createRideMap, roadLength, gatesOf, ORBIT, ROAD, FRONT, START, WALLS, asphalt, ruin, cityMat };
 })();

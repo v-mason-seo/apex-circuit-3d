@@ -19,10 +19,12 @@
       ring: new THREE.MeshBasicMaterial({ color: g.hex, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })
     }));
 
+    // 나오는 총의 종류와 비중. 스테이지가 loot.guns 로 정했으면 그것을 따른다
+    let lastRolls = [];
     function rollWeapon() {
-      let r = Math.random() * WEAPON_WEIGHT.reduce((a, b) => a + b, 0);
-      for (let i = 0; i < WEAPON_WEIGHT.length; i++) { r -= WEAPON_WEIGHT[i]; if (r <= 0) return i; }
-      return 1;
+      const own = ctx.guns && ctx.guns(), W = own ? Object.entries(own).map(([k, w]) => [Number(k), lastRolls.includes(Number(k)) ? w * 0.15 : w]) : WEAPON_WEIGHT.map((w, i) => [i, w]); // 종류가 많은 스테이지에서는 방금 나온 총이 잇달아 나오지 않게 한다
+      let r = Math.random() * W.reduce((a, [, w]) => a + w, 0), id = 1; for (const [k, w] of W) { r -= w; if (r <= 0) { id = k; break; } }
+      lastRolls = own ? [id, ...lastRolls].slice(0, 4) : []; return id;
     }
     function spawn(pos, { wId = rollWeapon(), gun = rollGun(), vel = null } = {}) {
       while (drops.length >= MAX_DROPS) remove(drops.reduce((a, b) => (b.gun.grade < a.gun.grade ? b : a))); // 가장 낮은 등급 중 오래된 것부터 치운다
@@ -75,7 +77,7 @@
       if (key === cardKey) return; cardKey = key; el.classList.toggle('show', !!f); if (!f) return;
       if (f.chest) { el.style.setProperty('--gc', '#58ff6a'); el.innerHTML = `<h4>총기 상자</h4><p class="gc-key">${E} 열기</p>`; return; }
       const g = GRADES[f.gun.grade], w = catalog[f.wId], parts = ctx.partNames(f.gun); el.style.setProperty('--gc', g.css);
-      el.innerHTML = `<h4>${gunName(f.gun, w.name)}</h4><div class="gc-grade">${g.name} · ${w.catLabel} · 스킬 ${g.slots}칸${g.dmg > 1 ? ` · 피해 +${Math.round((g.dmg - 1) * 100)}%` : ''}</div><ul>${chips(f.gun)}${parts.length ? `<li><span>🔧</span><b>부착물</b><i>${parts.join(' · ')}</i></li>` : ''}</ul>`
+      el.innerHTML = `<h4>${gunName(f.gun, w.name)}</h4><div class="gc-grade">${g.name} · ${w.catLabel} · 스킬 ${g.slots}칸${g.dmg > 1 ? ` · 피해 +${Math.round((g.dmg - 1) * 100)}%` : ''}</div>${w.trait ? `<p class="gc-trait">${w.trait}</p>` : ''}<ul>${chips(f.gun)}${parts.length ? `<li><span>🔧</span><b>부착물</b><i>${parts.join(' · ')}</i></li>` : ''}</ul>`
         + (have ? `<div class="gc-have">${cmp.wId === f.wId ? '보유 중' : '내려놓을 총'}: <b style="color:${GRADES[have.grade].css}">${GRADES[have.grade].name}${cmp.wId === f.wId ? '' : ` ${catalog[cmp.wId].name}`}</b> ${have.skills.map(s => BY_ID[s].icon + BY_ID[s].name).join(' ') || '스킬 없음'}</div>` : '') + `<p class="gc-key">${E} ${have ? '바꿔 들기' : (cmp && cmp.free ? `가방에 넣기 (${cmp.free})` : '줍기')}</p>`;
     }
 

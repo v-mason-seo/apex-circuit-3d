@@ -188,6 +188,7 @@ body.in-game #fps-weapon-name { color: var(--gc, #fff) !important; }
 #gun-card.show { visibility: visible; opacity: 1; transform: translateY(-50%) skewX(-3deg); pointer-events: auto; }
 #gun-card h4 { margin: 0; font: 400 24px/1.15 var(--toon-font); }
 #gun-card .gc-grade { margin: 3px 0 8px; font-size: 12.5px; font-weight: 800; color: #5d4a30; }
+#gun-card .gc-trait, .sp-gun .gc-trait { margin: 0 0 8px; padding: 5px 8px; background: var(--ink); color: var(--toon-yellow); font-size: 12.5px; line-height: 1.35; font-weight: 700; border-radius: 3px; }
 #gun-card ul { list-style: none; margin: 0; padding: 0; }
 #gun-card li { display: grid; grid-template-columns: 26px 1fr; padding: 5px 0; border-top: 2px solid rgba(13, 11, 10, 0.18); font-size: 12.5px; line-height: 1.35; }
 #gun-card li span { grid-row: span 2; font-size: 18px; }
@@ -233,6 +234,13 @@ body.in-game.stage-mode #fps-killfeed { top: 20px; }
 .sl-track { width: 120px; height: 13px; border: 3px solid var(--ink); background: rgba(13, 11, 10, 0.5); }
 #stage-xp-fill { height: 100%; width: 0; background: linear-gradient(180deg, #ffd84a 0 60%, #d98a00 60% 100%); transition: width 0.18s; }
 #stage-crit { font-size: 15px; white-space: nowrap; }
+#stage-buffs { position: fixed; left: 50%; top: 104px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; font-size: 17px; white-space: nowrap; }
+#stage-boss.show ~ #stage-buffs { top: 184px; }
+#stage-buffs span { padding: 3px 10px; background: var(--ink); border: 2px solid var(--toon-yellow); border-radius: 4px; }
+#stage-buffs b { font-weight: 400; color: var(--toon-yellow); }
+#stage-buffs .bks { display: flex; gap: 6px; }
+#stage-buffs .bk { width: 24px; height: 24px; border: 3px solid var(--ink); border-radius: 50%; background: #4a4440; }
+#stage-buffs .bk.on { background: var(--c); box-shadow: 0 0 0 2px #fff; }
 #stage-boss { display: none; position: fixed; left: 50%; top: 112px; width: min(560px, 60vw); transform: translateX(-50%); text-align: center; }
 #stage-boss.show { display: block; }
 #stage-boss b { font-size: 26px; font-weight: 400; color: #ff6a4a; text-shadow: var(--ink-text); }

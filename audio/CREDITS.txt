@@ -40,10 +40,7 @@ whoosh_*, debris_*, casing_*, bell_*, count_1, wind, 엔진(jeep_*, kart_*)은 �
                 https://opengameart.org/content/car-sound-effects-pack-low-quality
                 https://opengameart.org/content/steam-whistle
                 https://opengameart.org/content/steamboat-engine-sound
-박수            Applause in a large hall or church
-                https://opengameart.org/content/applause-in-a-large-hall-or-church
 음악 m_fort     Iron Fields                             https://opengameart.org/content/iron-fields
 음악 m_ride     JRPG Epic Rock Battle Theme #1          https://opengameart.org/content/jrpg-epic-rock-battle-theme-1
 음악 m_boss     Boss Battle #9 [Metal]                  https://opengameart.org/content/boss-battle-9-metal
-음악 m_race     Happy synths loop (slight christmas)    https://opengameart.org/content/happy-synths-loop-with-slight-christmas-feeling
 음악 m_story    Dark Sci-Fi Audio Pack — airy           https://opengameart.org/content/dark-sci-fi-audio-pack

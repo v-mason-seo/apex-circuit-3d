@@ -2,6 +2,7 @@
    DUNGEON MAP — 스테이지용 랜덤 실내 맵
    - generateLayout(seed): 방·복도·문·소품 배치만 만드는 순수 함수. THREE 가 필요 없어 node 에서도 검사할 수 있다.
    - createDungeonSystem(): 다른 맵(arena-map, sector8-map)과 같은 인터페이스로 배치를 3D 로 세운다.
+   - 테마에 hive 가 있으면 생김새(바닥·벽 무늬, 소품, 장식, 하늘)를 hive-map.js 에 맡긴다. 열쇠 문(gates)·용암·발판·아이템 자리도 그런 테마에서만 생긴다.
    - 좌표는 미터, 북쪽이 -Z. 방은 칸(CELL) 하나에 하나씩, 이웃한 방은 곧은 복도로 잇는다.
    ========================================================================= */
 (() => {
@@ -24,12 +25,16 @@
     clinic:  { name: '의무실',       floor: 'tile',     color: '#409795', tint: '#c0fff8', accent: 0x4ade80, pitch: 8,   main: [['bed', 3, 1.5, 0.95, 5], ['glass', 4, 0.16, 2.5, 2]], wall: [['cabinet', 3.2, 0.9, 2.1, 4]] },
     boss:    { name: '중앙 제어실',  floor: 'boss',     color: '#6e443f', tint: '#ff9c90', accent: 0xff3b1f, pitch: 0,   main: [], wall: [['machine', 5, 1.6, 3.4, 3], ['screen', 6, 0.5, 3.4, 2]] }
   };
+  // 열쇠 색. 문·열쇠·지도 표시가 같은 색을 쓴다
+  const KEYS = { red: { name: '붉은 열쇠', css: '#ff3a24', mid: '#a8281a', dark: '#5e1610', hex: 0xff3a24 }, blue: { name: '푸른 열쇠', css: '#2f9dff', mid: '#1f5fa8', dark: '#123459', hex: 0x2f9dff }, gold: { name: '황금 열쇠', css: '#ffc21a', mid: '#a87c14', dark: '#5a410a', hex: 0xffc21a } };
   const COMBAT_THEMES = ['office', 'server', 'storage', 'meeting', 'lab', 'lounge', 'machine', 'archive'];
 
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
   /* ------------------------------ 1. 배치 만들기 ------------------------------ */
-  function generateLayout(seed, { mainRooms = 7, sideRooms = ['treasure', 'elite', 'rest', 'treasure'], themes: themeList = COMBAT_THEMES } = {}) {
+  // special: 시작·보물·휴식·보스·열쇠·복도에 쓸 테마, gates: [{ key: 색 이름, at: 몇 번째 방 앞을 막을지 }]. 열쇠방은 그 문보다 앞쪽에서만 생긴다
+  function generateLayout(seed, opts = {}) { for (let s = seed >>> 0; ; s = (Math.imul(s, 16807) + 1) >>> 0) { const L = layoutOnce(s, opts); if (L) return L; } }
+  function layoutOnce(seed, { mainRooms = 7, sideRooms = ['treasure', 'elite', 'rest', 'treasure'], themes: themeList = COMBAT_THEMES, special = {}, gates = [] } = {}) {
     const R = rng(seed), pick = a => a[Math.floor(R() * a.length)], range = (a, b) => a + R() * (b - a);
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const key = (x, y) => `${x},${y}`;
@@ -49,11 +54,15 @@
       }
       if (p.length === mainRooms) path = p;
     }
-    const cells = path.map(([x, y], i) => ({ x, y, kind: i === 0 ? 'start' : (i === mainRooms - 1 ? 'boss' : 'combat'), depth: i, main: true }));
+    const cells = path.map(([x, y], i) => ({ x, y, kind: i === 0 ? 'start' : (i === mainRooms - 1 ? 'boss' : 'combat'), depth: i, main: true, seg: gates.filter(g => i >= g.at).length }));
     const links = []; for (let i = 1; i < cells.length; i++) links.push([i - 1, i]);
 
     // 2) 곁길: 보물방 둘, 정예방 하나, 의무실 하나. 보스방에는 붙이지 않는다
     const bossKeys = new Set(Object.values(SIDES).map(([dx, dy]) => key(path[mainRooms - 1][0] + dx, path[mainRooms - 1][1] + dy)));
+    for (let n = 0; n < gates.length; n++) { // 열쇠방: n번째 문 앞 구간의 방에 붙인다. 자리가 없으면 다른 씨앗으로 다시 만든다
+      const spots = []; cells.forEach((c, i) => { if (!c.main || c.seg !== n || c.kind !== 'combat') return; Object.values(SIDES).forEach(([dx, dy]) => { const k = key(c.x + dx, c.y + dy); if (!used.has(k) && !bossKeys.has(k)) spots.push({ x: c.x + dx, y: c.y + dy, from: i, depth: c.depth }); }); });
+      if (!spots.length) return null; const s = pick(spots); used.set(key(s.x, s.y), cells.length); links.push([s.from, cells.length]); cells.push({ x: s.x, y: s.y, kind: 'key', depth: s.depth, main: false, seg: n, key: gates[n].key });
+    }
     sideRooms.forEach((kind, n) => {
       const spots = [];
       cells.forEach((c, i) => {
@@ -61,13 +70,13 @@
         Object.values(SIDES).forEach(([dx, dy]) => { const k = key(c.x + dx, c.y + dy); if (!used.has(k) && !bossKeys.has(k)) spots.push({ x: c.x + dx, y: c.y + dy, from: i, depth: c.depth }); });
       });
       if (!spots.length) return;
-      const s = pick(spots); used.set(key(s.x, s.y), cells.length); links.push([s.from, cells.length]); cells.push({ x: s.x, y: s.y, kind, depth: s.depth, main: false });
+      const s = pick(spots); used.set(key(s.x, s.y), cells.length); links.push([s.from, cells.length]); cells.push({ x: s.x, y: s.y, kind, depth: s.depth, main: false, seg: cells[s.from].seg });
     });
     // 3) 가끔 지름길을 하나 더 뚫어 돌아다니는 고리를 만든다
     const linked = new Set(links.map(l => l.join('-'))), extra = [];
     cells.forEach((a, i) => cells.forEach((b, j) => {
       if (j <= i || a.kind === 'boss' || b.kind === 'boss' || Math.abs(a.x - b.x) + Math.abs(a.y - b.y) !== 1 || linked.has(`${i}-${j}`)) return;
-      if (Math.abs(a.depth - b.depth) <= 2) extra.push([i, j]);
+      if (Math.abs(a.depth - b.depth) <= 2 && a.seg === b.seg) extra.push([i, j]);
     }));
     shuffle(extra).slice(0, 2).forEach(l => { if (R() < 0.6) links.push(l); });
 
@@ -78,8 +87,8 @@
       const w = c.kind === 'boss' ? 40 : (small ? range(17, 21) : (c.kind === 'start' ? 24 : range(25, 35))), d = c.kind === 'boss' ? 40 : (small ? range(17, 21) : (c.kind === 'start' ? 24 : range(25, 35)));
       const jx = Math.min(4, CELL / 2 - 3.5 - w / 2), jz = Math.min(4, CELL / 2 - 3.5 - d / 2);
       const cx = c.x * CELL + (jx > 0 ? range(-jx, jx) : 0), cz = c.y * CELL + (jz > 0 ? range(-jz, jz) : 0);
-      const theme = c.kind === 'boss' ? 'boss' : (c.kind === 'start' ? 'lobby' : (c.kind === 'treasure' ? 'vault' : (c.kind === 'rest' ? 'clinic' : themes[ti++ % themes.length])));
-      return { id, kind: c.kind, main: c.main, depth: c.depth, gx: c.x, gy: c.y, theme, name: THEMES[theme].name, code: String(id + 1).padStart(2, '0'), cx, cz, w, d, x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h: c.kind === 'boss' ? BOSS_H : ROOM_H, doors: [], props: [], free: [], botCount: 0 };
+      const theme = special[c.key || c.kind] ? special[c.key || c.kind] : c.kind === 'boss' ? 'boss' : (c.kind === 'start' ? 'lobby' : (c.kind === 'treasure' ? 'vault' : (c.kind === 'rest' ? 'clinic' : themes[ti++ % themes.length])));
+      return { id, kind: c.kind, main: c.main, depth: c.depth, gx: c.x, gy: c.y, theme, name: THEMES[theme].name, code: String(id + 1).padStart(2, '0'), cx, cz, w, d, x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h: THEMES[theme].h || (c.kind === 'boss' ? BOSS_H : ROOM_H), seg: c.seg, key: c.key || null, doors: [], props: [], free: [], botCount: 0 };
     });
 
     // 5) 복도와 문
@@ -87,12 +96,12 @@
     links.forEach(([i, j]) => {
       const a = rooms[i], b = rooms[j], side = Object.keys(SIDES).find(s => SIDES[s][0] === b.gx - a.gx && SIDES[s][1] === b.gy - a.gy), alongX = side === 'E' || side === 'W', m = DOOR_W / 2 + 1.6;
       const lo = alongX ? Math.max(a.z0, b.z0) + m : Math.max(a.x0, b.x0) + m, hi = alongX ? Math.min(a.z1, b.z1) - m : Math.min(a.x1, b.x1) - m, c = lo < hi ? range(lo, hi) : (lo + hi) / 2, h = DOOR_W / 2;
-      const hall = { id: `h${halls.length}`, isHall: true, rooms: [i, j], alongX, name: '복도', h: HALL_H };
+      const hall = { id: `h${halls.length}`, isHall: true, rooms: [i, j], alongX, name: special.hall ? THEMES[special.hall].name : '복도', h: HALL_H, theme: special.hall }, gate = (gates.find(g => a.main && b.main && Math.max(i, j) === g.at && Math.abs(i - j) === 1) || {}).key || null;
       if (alongX) { const [l, r] = side === 'E' ? [a, b] : [b, a]; Object.assign(hall, { x0: l.x1, x1: r.x0, z0: c - h, z1: c + h }); } else { const [t, u] = side === 'S' ? [a, b] : [b, a]; Object.assign(hall, { z0: t.z1, z1: u.z0, x0: c - h, x1: c + h }); }
       hall.cx = (hall.x0 + hall.x1) / 2; hall.cz = (hall.z0 + hall.z1) / 2; halls.push(hall);
       [[a, side, b], [b, OPP[side], a]].forEach(([rm, s, other]) => {
         const [dx, dz] = SIDES[s], out = WALL_T / 2;
-        const door = { id: doors.length, roomId: rm.id, toId: other.id, hallId: hall.id, side: s, alongX, x: alongX ? (s === 'E' ? rm.x1 + out : rm.x0 - out) : c, z: alongX ? c : (s === 'S' ? rm.z1 + out : rm.z0 - out), nx: dx, nz: dz, boss: rm.kind === 'boss' || other.kind === 'boss', prize: other.kind === 'treasure' || rm.kind === 'treasure', elite: other.kind === 'elite' || rm.kind === 'elite' };
+        const door = { id: doors.length, roomId: rm.id, toId: other.id, hallId: hall.id, side: s, alongX, x: alongX ? (s === 'E' ? rm.x1 + out : rm.x0 - out) : c, z: alongX ? c : (s === 'S' ? rm.z1 + out : rm.z0 - out), nx: dx, nz: dz, boss: rm.kind === 'boss' || other.kind === 'boss', prize: other.kind === 'treasure' || rm.kind === 'treasure', elite: other.kind === 'elite' || rm.kind === 'elite', gate };
         doors.push(door); rm.doors.push(door);
       });
     });
@@ -121,6 +130,7 @@
       (n ? [[-o, -o], [o, -o], [-o, o], [o, o]] : [[-o, 0], [o, 0], [0, -o], [0, o]]).forEach(([x, z]) => put(['pillar', 2.8, 2.8, 20, 1], rm.cx + x, rm.cz + z, false, 1));
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, z]) => put(['pipes', 3.6, 1.6, 1.5, 1], rm.cx + x * (n ? 5.5 : 11), rm.cz + z * (n ? 14.5 : 11), !n && x * z > 0, 1));
     }
+    if (T.shape) T.shape(rm, R, range, { put, lanes, clash });
     if (T.pitch) {
       const swapAll = R() < 0.5, nx = Math.max(1, Math.floor((rm.w - 5) / T.pitch)), nz = Math.max(1, Math.floor((rm.d - 5) / T.pitch)), sparse = rm.kind === 'elite' ? 0.45 : 0.2;
       for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
@@ -135,15 +145,16 @@
       if (ns) put(def, range(rm.x0 + def[1] / 2, rm.x1 - def[1] / 2), s === 'N' ? rm.z0 + off : rm.z1 - off, false, 1.8, s); else put(def, s === 'W' ? rm.x0 + off : rm.x1 - off, range(rm.z0 + def[1] / 2, rm.z1 - def[1] / 2), true, 1.8, s);
     }
     while (!scanFree(rm)) { // 막힌 곳이 있으면 안쪽 소품부터 하나씩 뺀다
-      const k = rm.props.findIndex(p => !p.wall); rm.props.splice(k >= 0 ? k : 0, 1);
+      const k = rm.props.findIndex(p => !p.wall), gone = rm.props.splice(k >= 0 ? k : 0, 1)[0]; if (gone.set) rm.props = rm.props.filter(p => p.set !== gone.set); // 묶음 소품은 통째로 뺀다
     }
     // 폭발통·나무상자 (물리 소품). 문과 멀고 서로 떨어진 빈 자리에 둔다
-    rm.loose = []; const n = rm.kind === 'combat' || rm.kind === 'elite' ? 3 + Math.floor(R() * 3) : (rm.kind === 'boss' ? 0 : 1);
+    rm.loose = []; const n = rm.kind === 'combat' || rm.kind === 'elite' || rm.kind === 'key' ? 3 + Math.floor(R() * 3) : (rm.kind === 'boss' ? 0 : 1);
     for (let t = 0; t < 40 && rm.loose.length < n; t++) {
       const f = rm.free[Math.floor(R() * rm.free.length)]; if (!f || f.door < 6 || rm.loose.some(q => Math.hypot(q.x - f.x, q.z - f.z) < 4)) continue;
       if (rm.kind === 'start' && Math.hypot(f.x - rm.cx, f.z - rm.cz) < 6) continue;
       rm.loose.push({ x: f.x, z: f.z, kind: R() < 0.5 ? 'barrel' : 'crate' });
     }
+    if (T.place) T.place(rm, R);
   }
 
   // 1m 격자로 걸을 수 있는 칸을 채운다. 모든 문에 닿으면 rm.free 를 채우고 true
@@ -165,7 +176,7 @@
   function createDungeonSystem() {
     let L = null, root = null, physics = null, bounds = { minX: -100, maxX: 100, minZ: -100, maxZ: 100, width: 200, length: 200 };
     const boxes = [], rayMeshes = [], debris = [], trash = [], zoneGroups = new Map(), texCache = {}, matCache = {};
-    let lights = [], zoneNow = null;
+    let lights = [], zoneNow = null, dome = null;
 
     // 같은 재질의 상자들을 한 덩어리로 모아 그리기 횟수를 줄인다
     class Bucket {
@@ -186,6 +197,12 @@
           const a = i / seg * Math.PI * 2, b = (i + 1) / seg * Math.PI * 2, m = (a + b) / 2, P = (q, e) => [x + Math.cos(q) * r, y + e * h / 2, z + Math.sin(q) * r];
           this.quad(P(b, -1), P(a, -1), P(a, 1), P(b, 1), [Math.cos(m), 0, Math.sin(m)], c, 0, 0); this.quad([x, y + h / 2, z], P(b, 1), P(a, 1), [x, y + h / 2, z], [0, 1, 0], c, 0, 0);
         }
+      }
+      // 아무 도형이나 더한다. r: 회전, s: 크기(숫자 하나 또는 [x, y, z])
+      add(geo, x, y, z, s, color, rx = 0, ry = 0, rz = 0) {
+        const c = this.col.set(color).convertSRGBToLinear().clone(), S = Array.isArray(s) ? s : [s, s, s], m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(...S)), nm = new THREE.Matrix3().getNormalMatrix(m), v = new THREE.Vector3(), P = geo.attributes.position, N = geo.attributes.normal, b = this.p.length / 3;
+        for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); this.p.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z); this.c.push(c.r, c.g, c.b); this.u.push(0, 0); }
+        if (geo.index) for (let i = 0; i < geo.index.count; i++) this.i.push(b + geo.index.getX(i)); else for (let i = 0; i < P.count; i++) this.i.push(b + i);
       }
       mesh(mat, cast, recv) {
         if (!this.p.length) return null; const g = new THREE.BufferGeometry();
@@ -214,8 +231,8 @@
     const cityDraw = (g, S) => { const s = g.createLinearGradient(0, 0, 0, S); s.addColorStop(0, '#1b2450'); s.addColorStop(.6, '#6a3b78'); s.addColorStop(1, '#ff8a4a'); g.fillStyle = s; g.fillRect(0, 0, S, S); for (let i = 0; i < 9; i++) { const h = S * (.25 + Math.random() * .5), w = S / 9; g.fillStyle = i % 2 ? '#141a33' : '#1d2442'; g.fillRect(i * w, S - h, w + 1, h); g.fillStyle = '#ffd873'; for (let y = S - h + 8; y < S - 6; y += 13) for (let x = i * w + 5; x < (i + 1) * w - 6; x += 10) if (Math.random() < .45) g.fillRect(x, y, 5, 6); } g.fillStyle = '#0d0b0a'; [0, S / 2 - 4, S - 8].forEach(x => g.fillRect(x, 0, 8, S)); g.fillRect(0, 0, S, 8); g.fillRect(0, S - 8, S, 8); };
 
     const M = (id, make) => matCache[id] || (matCache[id] = make());
-    const floorMat = k => M(`f_${k}`, () => new THREE.MeshStandardMaterial({ map: canvasTex(`f_${k}`, 256, FLOORS[k]), vertexColors: true, roughness: 0.86, metalness: 0.02 }));
-    const wallMat = () => M('wall', () => new THREE.MeshStandardMaterial({ map: canvasTex('wall', 256, wallDraw), vertexColors: true, roughness: 0.9, metalness: 0 }));
+    const floorMat = k => M(`f_${k}`, () => new THREE.MeshStandardMaterial({ map: canvasTex(`f_${k}`, 256, FLOORS[k] || window.ApexHive.FLOORS[k]), vertexColors: true, roughness: 0.86, metalness: 0.02 }));
+    const wallMat = (k = 'wall') => M(k === 'wall' ? k : `w_${k}`, () => new THREE.MeshStandardMaterial({ map: canvasTex(k === 'wall' ? k : `w_${k}`, 256, k === 'wall' ? wallDraw : window.ApexHive.WALLS[k]), vertexColors: true, roughness: 0.9, metalness: 0 }));
     const propMat = () => M('prop', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.08 }));
     const glowMat = () => M('glow', () => new THREE.MeshBasicMaterial({ vertexColors: true }));
     const cityMat = () => M('city', () => new THREE.MeshBasicMaterial({ map: canvasTex('city', 256, cityDraw) }));
@@ -237,6 +254,7 @@
       const len = p.swap ? p.d : p.w, dep = p.swap ? p.w : p.d, H = p.h, flip = p.wall === 'S' || p.wall === 'E' ? -1 : 1;
       const on = b => (x, y, z, w, h, d, c) => { z *= flip; p.swap ? b.box(p.x + z, y, p.z + x, d, h, w, c) : b.box(p.x + x, y, p.z + z, w, h, d, c); };
       const P = on(B), E = on(G), pick = a => a[Math.floor(R() * a.length)];
+      if (window.ApexHive && window.ApexHive.PROPS[p.kind]) { window.ApexHive.PROPS[p.kind]({ p, P, E, B, G, len, dep, H, R, pick, accent }); return; }
       switch (p.kind) {
         case 'desk': // 마주 보는 책상 + 칸막이 + 모니터
           P(0, 0.72, 0, len, 0.1, dep, '#c59a5f'); P(0, 0.72, 0, 0.12, 1.45, dep, '#5a6b86'); P(0, H / 2 + 0.05, 0, len, H - 0.1, 0.12, '#6c7f9c');
@@ -266,16 +284,16 @@
     function buildZone(z) {
       const g = new THREE.Group(); root.add(g); zoneGroups.set(z.id, g);
       const W = new Bucket(), F = new Bucket(), P = new Bucket(), G = new Bucket(), C = new Bucket(), T = THEMES[z.theme] || {}, H = z.h, t = WALL_T, cx = z.cx, cz = z.cz, w = z.x1 - z.x0, d = z.z1 - z.z0;
-      const accent = z.isHall ? '#7fd8ff' : `#${T.accent.toString(16).padStart(6, '0')}`, wallC = z.isHall ? '#8c9099' : T.color, R = rng(L.seed + (z.isHall ? 7919 + L.halls.indexOf(z) : z.id * 131));
+      const Lq = new Bucket(), hive = T.hive ? window.ApexHive : null, accent = z.isHall && !hive ? '#7fd8ff' : `#${T.accent.toString(16).padStart(6, '0')}`, wallC = z.isHall && !hive ? '#8c9099' : T.color, R = rng(L.seed + (z.isHall ? 7919 + L.halls.indexOf(z) : z.id * 131));
       const ext = z.isHall ? 0 : t;
       F.box(cx, -0.1, cz, w + (z.isHall && z.alongX ? 0.02 : ext * 2), 0.2, d + (z.isHall && !z.alongX ? 0.02 : ext * 2), T.tint || '#ffffff', z.isHall ? 5 : 4);
-      C.box(cx, H + 0.1, cz, w + ext * 2, 0.2, d + ext * 2, z.kind === 'boss' ? '#4a3a38' : '#aeb2b6');
-      solid(cx, cz, w + 1, d + 1, -0.6, 0, { surf: T.floor === 'metal' ? 'metal' : (T.floor === 'wood' ? 'wood' : 'concrete'), collide: false }); solid(cx, cz, w + 1, d + 1, H, H + 0.6, { collide: false });
+      if (!T.sky) C.box(cx, H + 0.1, cz, w + ext * 2, 0.2, d + ext * 2, hive ? T.ceil : z.kind === 'boss' ? '#4a3a38' : '#aeb2b6');
+      solid(cx, cz, w + 1, d + 1, -0.6, 0, { surf: T.floor === 'metal' ? 'metal' : (T.floor === 'wood' ? 'wood' : 'concrete'), collide: false }); const roof = T.sky ? H + 14 : H; solid(cx, cz, w + 1, d + 1, roof, roof + 0.6, { collide: false });
       const wall = (x, zz, ww, dd, y0 = 0) => { W.box(x, (y0 + H) / 2, zz, ww, H - y0, dd, wallC, 5.4); solid(x, zz, ww, dd, y0, H, { top: 60, extra: { isWall: true } }); };
 
       if (z.isHall) {
         if (z.alongX) [z.z0 - t / 2, z.z1 + t / 2].forEach(q => wall(cx, q, w, t)); else [z.x0 - t / 2, z.x1 + t / 2].forEach(q => wall(q, cz, t, d));
-        const n = Math.max(1, Math.round(Math.max(w, d) / 6)); for (let i = 0; i < n; i++) { const k = (i + .5) / n; z.alongX ? G.box(z.x0 + w * k, H - .05, cz, 2, .1, .5, '#fff6dc') : G.box(cx, H - .05, z.z0 + d * k, .5, .1, 2, '#fff6dc'); }
+        const n = Math.max(1, Math.round(Math.max(w, d) / 6)); for (let i = 0; i < n; i++) { const k = (i + .5) / n; z.alongX ? G.box(z.x0 + w * k, H - .05, cz, 2, .1, .5, '#fff6dc') : G.box(cx, H - .05, z.z0 + d * k, .5, .1, 2, '#fff6dc'); if (hive && i % 2) break; }
         [-1, 1].forEach(s => (z.alongX ? G.box(cx, .1, cz + s * (DOOR_W / 2 - .03), w, .06, .04, accent) : G.box(cx + s * (DOOR_W / 2 - .03), .1, cz, .04, .06, d, accent)));
       } else {
         const gap = s => z.doors.filter(o => o.side === s).map(o => { const c = o.alongX ? o.z : o.x; return [c - DOOR_W / 2, c + DOOR_W / 2]; });
@@ -283,25 +301,27 @@
         [['W', z.x0 - t / 2], ['E', z.x1 + t / 2]].forEach(([s, q]) => cuts(z.z0, z.z1, gap(s)).forEach(([a, b]) => wall(q, (a + b) / 2, t, b - a)));
         z.doors.forEach(o => { // 문 위 벽과 문틀 (색으로 문 종류를 알린다)
           o.alongX ? wall(o.x, o.z, t, DOOR_W, DOOR_H) : wall(o.x, o.z, DOOR_W, t, DOOR_H);
-          const c = o.boss ? '#ff2a12' : (o.prize ? '#ffc815' : (o.elite ? '#c04dff' : '#38bdf8')), fr = t + .14;
+          const c = o.gate ? KEYS[o.gate].css : o.boss ? '#ff2a12' : (o.prize ? '#ffc815' : (o.elite ? '#c04dff' : '#38bdf8')), fr = t + .14;
           [-1, 1].forEach(s => (o.alongX ? P.box(o.x, DOOR_H / 2, o.z + s * (DOOR_W / 2 + .12), fr, DOOR_H, .3, '#2d3138') : P.box(o.x + s * (DOOR_W / 2 + .12), DOOR_H / 2, o.z, .3, DOOR_H, fr, '#2d3138')));
           o.alongX ? (P.box(o.x, DOOR_H + .15, o.z, fr, .34, DOOR_W + .5, '#2d3138'), G.box(o.x, DOOR_H + .15, o.z, fr + .06, .16, DOOR_W * .7, c)) : (P.box(o.x, DOOR_H + .15, o.z, DOOR_W + .5, .34, fr, '#2d3138'), G.box(o.x, DOOR_H + .15, o.z, DOOR_W * .7, .16, fr + .06, c));
         });
         // 천장등
-        const nx = Math.max(2, Math.round(w / 9)), nz = Math.max(2, Math.round(d / 9)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) G.box(z.x0 + (i + .5) * w / nx, H - .05, z.z0 + (j + .5) * d / nz, 2.6, .1, .8, z.kind === 'boss' ? '#ff8a5c' : (R() < .12 ? '#5b5a52' : '#fff6dc'));
+        if (!hive) { const nx = Math.max(2, Math.round(w / 9)), nz = Math.max(2, Math.round(d / 9)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) G.box(z.x0 + (i + .5) * w / nx, H - .05, z.z0 + (j + .5) * d / nz, 2.6, .1, .8, z.kind === 'boss' ? '#ff8a5c' : (R() < .12 ? '#5b5a52' : '#fff6dc')); }
         // 이웃 방이 없는 바깥벽에는 도시 야경 창문
         const taken = (gx, gy) => L.rooms.some(r => r.gx === gx && r.gy === gy), wins = [];
         Object.entries(SIDES).forEach(([s, [dx, dz]]) => {
-          if (taken(z.gx + dx, z.gy + dz) || z.kind === 'boss' || z.kind === 'treasure') return; const horiz = dx === 0, len = horiz ? w : d, n = Math.floor(len / 6.5);
+          if (hive || taken(z.gx + dx, z.gy + dz) || z.kind === 'boss' || z.kind === 'treasure') return; const horiz = dx === 0, len = horiz ? w : d, n = Math.floor(len / 6.5);
           for (let i = 0; i < n; i++) { const c = (i + .5) / n * len - len / 2, x = horiz ? cx + c : (dx < 0 ? z.x0 : z.x1) - dx * .03, zz = horiz ? (dz < 0 ? z.z0 : z.z1) - dz * .03 : cz + c; if (!z.props.some(p => p.wall === s && p.h > 1.9 && Math.abs((horiz ? p.x - x : p.z - zz)) < 3.6)) wins.push([x, zz, horiz ? (dz < 0 ? 0 : Math.PI) : (dx < 0 ? Math.PI / 2 : -Math.PI / 2)]); }
         });
         if (wins.length) { const geo = new THREE.PlaneGeometry(4.2, 2); trash.push(geo); wins.forEach(([x, zz, yaw]) => { const m = new THREE.Mesh(geo, cityMat()); m.position.set(x, 2.9, zz); m.rotation.y = yaw; g.add(m); }); }
-        if (z.kind === 'boss') for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; G.box(cx + Math.cos(a) * 7, .02, cz + Math.sin(a) * 7, .5, .03, .5, i % 2 ? '#ff3b1f' : '#7a1c10'); }
+        if (z.kind === 'boss' && !hive) for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; G.box(cx + Math.cos(a) * 7, .02, cz + Math.sin(a) * 7, .5, .03, .5, i % 2 ? '#ff3b1f' : '#7a1c10'); }
 
         z.props.forEach(p => {
+          if (p.flat) { hive.drawPool(p, Lq, P, R); return; }
           drawProp(p, P, G, accent, R);
+          if (p.ramp) { rampBox(p); return; }
           if (p.kind === 'glass') solid(p.x, p.z, p.w, p.d, 0, p.h, { surf: 'glass', visible: glassMat(), extra: { isGlass: true, destructible: true, hp: 18, maxHp: 18, zone: g } });
-          else solid(p.x, p.z, p.w, p.d, 0, p.h, { surf: ['desk', 'table', 'books', 'boxes', 'counter', 'shelf'].includes(p.kind) ? 'wood' : (['pillar', 'planter'].includes(p.kind) ? 'concrete' : 'metal'), top: p.kind === 'pillar' ? 60 : p.h, extra: { isProp: true } });
+          else solid(p.x, p.z, p.w, p.d, 0, p.h, { surf: ['desk', 'table', 'books', 'boxes', 'counter', 'shelf'].includes(p.kind) ? 'wood' : (['pillar', 'planter'].includes(p.kind) ? 'concrete' : 'metal'), top: p.kind === 'pillar' ? 60 : p.h, extra: { isProp: true, step: !!p.step } });
         });
         if (physics) z.loose.forEach(o => {
           const barrel = o.kind === 'barrel', b = new Bucket();
@@ -310,24 +330,26 @@
           physics.registerRigidBody(barrel ? { mesh: m, pos: m.position, halfExtents: new THREE.Vector3(.46, .64, .46), radius: .48, mass: 22, restitution: .3, matType: 'metal', destructible: true, explosive: true, hp: 34, kind: 'barrel' } : { mesh: m, pos: m.position, halfExtents: new THREE.Vector3(.52, .52, .52), mass: 14, restitution: .3, matType: 'wood', destructible: true, hp: 46, kind: 'crate' });
         });
       }
-      [W.mesh(wallMat(), false, true), F.mesh(floorMat(z.isHall ? 'hall' : T.floor), false, true), C.mesh(propMat(), false, false), P.mesh(propMat(), true, true), G.mesh(glowMat(), false, false)].forEach((m, i) => { if (m) { m.userData.rank = i === 3 ? 0 : 1; g.add(m); } });
+      if (hive) { hive.decorate(z, { T, W, F, P, G, R, w, d, H, cx, cz, accent, DOOR_W, DOOR_H, solid, taken: s => z.doors && z.doors.some(o => o.side === s) }); const m = Lq.mesh(M('pool', () => hive.poolMaterial(canvasTex)), false, false); if (m) { m.userData.rank = 1; g.add(m); } }
+      [W.mesh(wallMat(T.wallTex), false, true), F.mesh(floorMat(z.isHall && !hive ? 'hall' : T.floor), false, true), C.mesh(propMat(), false, false), P.mesh(propMat(), true, true), G.mesh(glowMat(), false, false)].forEach((m, i) => { if (m) { m.userData.rank = i === 3 ? 0 : 1; g.add(m); } });
     }
 
     function buildDoor(o) {
       const g = new THREE.Group(); g.position.set(o.x, 0, o.z); if (o.alongX) g.rotation.y = Math.PI / 2; root.add(g);
-      const led = new THREE.MeshBasicMaterial({ color: 0x38e8c0 }), body = o.boss ? '#5e1d17' : '#59636f'; trash.push(led);
+      const led = new THREE.MeshBasicMaterial({ color: 0x38e8c0 }), body = o.gate ? KEYS[o.gate].dark : o.boss ? '#5e1d17' : '#59636f'; trash.push(led);
       o.leaves = [-1, 1].map(s => {
-        const b = new Bucket(); b.box(0, DOOR_H / 2, 0, DOOR_W / 2, DOOR_H, .22, body); b.box(0, DOOR_H * .5, 0, DOOR_W / 2 - .5, DOOR_H * .72, .27, o.boss ? '#7d281f' : '#6f7b88'); b.box(0, .22, 0, DOOR_W / 2, .3, .28, '#e2b21c'); b.box(-s * (DOOR_W / 4 - .08), DOOR_H / 2, 0, .14, DOOR_H, .3, '#20242a');
+        const b = new Bucket(); b.box(0, DOOR_H / 2, 0, DOOR_W / 2, DOOR_H, .22, body); b.box(0, DOOR_H * .5, 0, DOOR_W / 2 - .5, DOOR_H * .72, .27, o.gate ? KEYS[o.gate].mid : o.boss ? '#7d281f' : '#6f7b88'); b.box(0, .22, 0, DOOR_W / 2, .3, .28, '#e2b21c'); b.box(-s * (DOOR_W / 4 - .08), DOOR_H / 2, 0, .14, DOOR_H, .3, '#20242a');
         const m = b.mesh(propMat(), true, true), lg = new THREE.BoxGeometry(.12, 1.5, .32); trash.push(lg); const l = new THREE.Mesh(lg, led); l.position.set(-s * (DOOR_W / 4 - .32), DOOR_H * .55, 0); m.add(l); m.position.x = s * DOOR_W / 4; g.add(m); return m;
       });
-      o.led = led; o.group = g; o.open = 0; o.locked = false; o.near = false;
+      if (o.gate) { const m = plate(2.3, 2.3, 256, 256, drawLock), m2 = m.clone(); m.userData.redraw(KEYS[o.gate]); m.position.set(0, 1.9, .2); m2.position.set(0, 1.9, -.2); m2.rotation.y = Math.PI; o.lock = [m, m2]; g.add(m, m2); }
+      o.shut = !!o.gate; o.led = led; o.group = g; o.open = 0; o.locked = false; o.near = false;
       o.box = solid(o.x, o.z, o.alongX ? .3 : DOOR_W, o.alongX ? DOOR_W : .3, 0, DOOR_H, { surf: 'metal', top: 60, extra: { isDoor: true, isWall: true } });
     }
     function stepDoor(o, dt) {
-      const want = o.near && !o.locked ? 1 : 0; if (o.open !== want) o.open = want ? Math.min(1, o.open + dt * 4.5) : Math.max(0, o.open - dt * 6);
+      const want = o.near && !o.locked && !o.shut ? 1 : 0; if (o.open !== want) o.open = want ? Math.min(1, o.open + dt * 4.5) : Math.max(0, o.open - dt * 6);
       o.leaves.forEach((m, i) => { m.position.x = (i ? 1 : -1) * (DOOR_W / 4 + o.open * (DOOR_W / 2 - .12)); m.visible = o.open < 1; });
       const pass = want === 1 && o.open > 0.45; if (o.box.broken !== pass) { o.box.broken = pass; o.box.mesh.position.y = pass ? -60 : DOOR_H / 2; o.box.mesh.updateMatrixWorld(true); }
-      o.led.color.setHex(o.locked ? 0xff2a12 : 0x38e8c0);
+      o.led.color.setHex(o.locked ? 0xff2a12 : o.shut ? KEYS[o.gate].hex : 0x38e8c0);
     }
 
     /* ---- 길 찾기 표시: 문마다 그 너머가 어디인지, 지나온 방인지 알리는 간판과 바닥 도장 ---- */
@@ -335,6 +357,9 @@
       const c = document.createElement('canvas'); c.width = W; c.height = H; const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
       const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: flat, depthWrite: !flat, polygonOffset: flat, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), geo = new THREE.PlaneGeometry(w, h), m = new THREE.Mesh(geo, mat);
       trash.push(tex, mat, geo); m.userData.redraw = (...a) => { draw(c.getContext('2d'), W, H, ...a); tex.needsUpdate = true; }; return m;
+    }
+    function drawLock(g, W, H, K) { // 열쇠 문 가운데 붙는 자물쇠 판
+      const ink = '#0d0b0a'; g.fillStyle = ink; g.beginPath(); g.arc(W / 2, H / 2, W * .48, 0, 7); g.fill(); g.fillStyle = K.css; g.beginPath(); g.arc(W / 2, H / 2, W * .41, 0, 7); g.fill(); g.fillStyle = ink; g.beginPath(); g.arc(W / 2, H * .4, W * .13, 0, 7); g.fill(); g.beginPath(); g.moveTo(W * .44, H * .42); g.lineTo(W * .56, H * .42); g.lineTo(W * .62, H * .74); g.lineTo(W * .38, H * .74); g.fill();
     }
     const FONT = "'Black Han Sans','Bangers',sans-serif";
     function fitText(g, text, x, y, size, max) { g.font = `${size}px ${FONT}`; const w = g.measureText(text).width; if (w > max) g.font = `${Math.floor(size * max / w)}px ${FONT}`; g.fillText(text, x, y); }
@@ -366,6 +391,7 @@
       const all = L.rooms.concat(L.halls); bounds = { minX: Math.min(...all.map(r => r.x0)) - 2, maxX: Math.max(...all.map(r => r.x1)) + 2, minZ: Math.min(...all.map(r => r.z0)) - 2, maxZ: Math.max(...all.map(r => r.z1)) + 2 }; bounds.width = bounds.maxX - bounds.minX; bounds.length = bounds.maxZ - bounds.minZ;
       all.forEach(buildZone); L.doors.forEach(buildDoor); buildSigns();
       // 조명 수가 바뀌면 셰이더를 다시 만들어야 하므로 두 개만 두고 플레이어가 있는 방으로 옮긴다
+      dome = L.rooms.some(r => THEMES[r.theme].sky) ? window.ApexHive.skyDome(canvasTex, trash) : null; if (dome) root.add(dome);
       lights = [0, 1].map(() => { const l = new THREE.PointLight(0xffffff, 0.9, 34, 1.6); root.add(l); return l; }); zoneNow = null; focus(L.spawn, 1);
     }
 
@@ -375,14 +401,14 @@
 
     // 플레이어 위치에 맞춰 문을 열고, 문 너머 이웃까지만 그린다
     function focus(p, dt) {
-      if (!L) return; const z = getZoneAt(p.x, p.z) || zoneNow || L.rooms[0];
+      if (!L) return; const z = getZoneAt(p.x, p.z) || zoneNow || L.rooms[0]; if (dome) { dome.position.set(p.x, 0, p.z); dome.visible = true; }
       L.doors.forEach(o => { o.near = Math.abs(o.x - p.x) < 7 && Math.abs(o.z - p.z) < 7 && Math.hypot(o.x - p.x, o.z - p.z) < 5.6; stepDoor(o, dt); });
       if (z === zoneNow) return; zoneNow = z; const show = new Set([z.id]);
       for (let k = 0; k < 2; k++) L.halls.forEach(h => { if (show.has(h.id) || h.rooms.some(r => show.has(r))) { show.add(h.id); if (k === 0 || z.isHall) h.rooms.forEach(r => show.add(r)); } });
       // 가까운 것부터 그려야 가려진 픽셀의 무거운 음영 계산을 건너뛴다: 적·총(10 이하) → 이 방 소품 → 이 방 벽 → 이웃 방
       zoneGroups.forEach((g, id) => { g.visible = show.has(id); const near = id === z.id ? 11 : 13; g.children.forEach(m => { if (m.userData.rank !== undefined) m.renderOrder = near + m.userData.rank; }); }); L.doors.forEach(o => { o.group.visible = show.has(o.hallId); });
-      const c = z.isHall ? 0x9fdcff : THEMES[z.theme].accent, sx = z.isHall ? 0 : (z.x1 - z.x0) * .25, sz = z.isHall ? 0 : (z.z1 - z.z0) * .25;
-      lights.forEach((l, i) => { l.color.setHex(c); l.position.set(z.cx + (i ? sx : -sx), z.h - 1.4, z.cz + (i ? sz : -sz)); l.intensity = z.kind === 'boss' ? 1.5 : 0.8; l.distance = z.kind === 'boss' ? 46 : 32; });
+      const T = THEMES[z.theme] || {}, c = z.isHall && !T.hive ? 0x9fdcff : (T.light || T.accent), sx = z.isHall ? 0 : (z.x1 - z.x0) * .25, sz = z.isHall ? 0 : (z.z1 - z.z0) * .25;
+      lights.forEach((l, i) => { l.color.setHex(c); l.position.set(z.cx + (i ? sx : -sx), z.h - 1.4, z.cz + (i ? sz : -sz)); l.intensity = T.glow || (z.kind === 'boss' ? 1.5 : 0.8); if (T.hive) l.position.y = Math.min(l.position.y, 6); l.distance = z.kind === 'boss' ? 46 : 32; });
     }
 
     /* ------------------------------ 이동·판정 ------------------------------ */
@@ -391,7 +417,7 @@
       for (let iter = 0; iter < 3; iter++) {
         let moved = false;
         for (let i = 0; i < boxes.length; i++) {
-          const b = boxes[i], dx = pos.x - b.cx, dz = pos.z - b.cz; if (b.broken || Math.abs(dx) > b.hx + radius || Math.abs(dz) > b.hz + radius || footY >= b.topY - 0.12 || headY <= b.baseY + 0.08) continue;
+          const b = boxes[i], dx = pos.x - b.cx, dz = pos.z - b.cz; if (b.broken || Math.abs(dx) > b.hx + radius || Math.abs(dz) > b.hz + radius || footY >= b.topY - 0.12 || headY <= b.baseY + 0.08 || (b.step && footY >= b.topY - 0.6) || (b.ramp && footY >= rampY(b, pos.x, pos.z) - 0.6)) continue;
           const nx = Math.max(-b.hx, Math.min(dx, b.hx)), nz = Math.max(-b.hz, Math.min(dz, b.hz)), ox = dx - nx, oz = dz - nz, q = ox * ox + oz * oz; if (q >= radius * radius) continue;
           hitWall = moved = true;
           if (q > 1e-6) { const d = Math.sqrt(q), k = (radius - d) / d; pos.x += ox * k; pos.z += oz * k; }
@@ -410,11 +436,17 @@
       for (let s = 0; s < n; s++) { pos.x += dx / n; pos.z += dz / n; if (resolveCircleCollision(pos, radius, false, 0, null, eyeHeight).hitWall) hitWall = true; }
       return { hitWall };
     }
+    // 경사로: 낮은 끝에서 높은 끝까지 높이가 고르게 오른다. 눈에는 계단으로 그린다
+    const rampY = (b, x, z) => { const k = b.ramp, t = k[0] ? ((x - b.cx) * k[0] + b.hx) / (2 * b.hx) : ((z - b.cz) * k[1] + b.hz) / (2 * b.hz); return b.topY * Math.max(0, Math.min(1, t)); };
+    function rampBox(p) {
+      const [dx, dz] = p.ramp, n = 5; for (let i = 0; i < n; i++) { const t = (i + .5) / n - .5, h = p.h * (i + 1) / n; solid(p.x + dx * t * p.w, p.z + dz * t * p.d, dx ? p.w / n : p.w, dz ? p.d / n : p.d, 0, h, { surf: 'concrete', collide: false }); }
+      boxes.push({ cx: p.x, cz: p.z, hx: p.w / 2, hz: p.d / 2, rad: Math.hypot(p.w, p.d) / 2, cos: 1, sin: 0, yaw: 0, baseY: 0, topY: p.h, matType: 'concrete', destructible: false, isGlass: false, isBreachWall: false, broken: false, hp: 1, maxHp: 1, mesh: null, isProp: true, ramp: p.ramp });
+    }
     function getFloorHeightAt(x, z, footY = 0) {
-      let y = 0; for (let i = 0; i < boxes.length; i++) { const b = boxes[i]; if (!b.isProp || b.topY > 4 || b.topY <= y || b.topY > footY + 0.58) continue; if (Math.abs(x - b.cx) <= b.hx + 0.1 && Math.abs(z - b.cz) <= b.hz + 0.1) y = b.topY; }
+      let y = 0; for (let i = 0; i < boxes.length; i++) { const b = boxes[i]; if (b.ramp) { if (Math.abs(x - b.cx) <= b.hx + 0.1 && Math.abs(z - b.cz) <= b.hz + 0.1) { const r = rampY(b, x, z); if (r > y && r <= footY + 0.75) y = r; } continue; } if (!b.isProp || b.topY > 4 || b.topY <= y || b.topY > footY + 0.58) continue; if (Math.abs(x - b.cx) <= b.hx + 0.1 && Math.abs(z - b.cz) <= b.hz + 0.1) y = b.topY; }
       return { y, onJumpLip: false };
     }
-    function getCeilingHeightAt(x, z) { const r = getZoneAt(x, z); return r ? r.h : ROOM_H; }
+    function getCeilingHeightAt(x, z) { const r = getZoneAt(x, z); return r ? r.h + ((THEMES[r.theme] || {}).sky ? 12 : 0) : ROOM_H; }
 
     const shardGeo = new THREE.TetrahedronGeometry(0.16);
     function damageCoverMesh(mesh, dmg, hitPoint, hitDir = null) {
@@ -425,6 +457,7 @@
       return { destroyed: true, isGlass: true, isBreachWall: false };
     }
     function updateArena(dt) {
+      if (matCache.pool) matCache.pool.userData.step(dt);
       for (let i = debris.length - 1; i >= 0; i--) { const d = debris[i]; d.life -= dt; d.v.y -= 14 * dt; d.m.position.addScaledVector(d.v, dt); d.m.rotation.x += dt * 9; if (d.m.position.y < 0.05) { d.m.position.y = 0.05; d.v.set(0, 0, 0); } if (d.life <= 0) { root.remove(d.m); debris.splice(i, 1); } }
     }
 
@@ -433,13 +466,16 @@
       isStage: true, ARENA_RADIUS: 200, MAP_WIDTH: 200, MAP_LENGTH: 200,
       buildArena, updateArena, focus, getBounds: () => bounds, setLength() {}, getEnemyTargetCount: () => 0, getSeed: () => (L ? L.seed : 0),
       getRooms: () => (L ? L.rooms : []), getHalls: () => (L ? L.halls : []), getDoors: () => (L ? L.doors : []), getRoomAt, getZoneAt, getSpawnSpots: () => [], getPlayerSpawn: () => L.spawn,
-      markRoom, lockRoom(id, on) { L.doors.forEach(o => { if (o.roomId === id) o.locked = on; }); },
-      resetBlueZone() {}, updateBlueZone: () => ZONE, getBlueZone: () => ZONE, getFloorHeightAt, getCeilingHeightAt, checkJumpPadAt: () => null, getJumpPads: () => [],
+      markRoom, KEYS, openGate(key) { L.doors.forEach(o => { if (o.gate === key) { o.shut = false; if (o.lock) o.lock.forEach(m => { m.visible = false; }); } }); },
+      hazardAt(x, z) { const r = getZoneAt(x, z); return (r && r.props && r.props.find(p => p.flat && x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1)) || null; },
+      lockRoom(id, on) { L.doors.forEach(o => { if (o.roomId === id) o.locked = on; }); },
+      resetBlueZone() {}, updateBlueZone: () => ZONE, getBlueZone: () => ZONE, getFloorHeightAt, getCeilingHeightAt, getJumpPads: () => [],
+      checkJumpPadAt(x, z, footY = 0) { const r = getZoneAt(x, z), p = r && r.pads && r.pads.find(q => Math.hypot(q.x - x, q.z - z) < 1.15); return p && footY < 0.4 ? { launchVy: p.vy } : null; },
       resolveCircleCollision, moveCircleWithCollision, damageCoverMesh, getCoverBoxes: () => boxes, getRaycastMeshes: () => rayMeshes, getBreachWalls: () => [], breachWallsInRadius: () => []
     };
   }
 
-  const api = { generateLayout, createDungeonSystem, THEMES, DOOR_W };
+  const api = { generateLayout, createDungeonSystem, THEMES, KEYS, DOOR_W };
   if (typeof window !== 'undefined') window.ApexDungeon = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

@@ -5,7 +5,7 @@
    - 대사 = [말하는 이, 문구]. 말하는 이는 cast 의 이름, 또는
        narr 해설 상자 / me 고른 캐릭터 / pal 다른 캐릭터
      문구를 { east, west } 로 적으면 말하는 캐릭터(류운 / 브란트)에 맞는 쪽을 쓴다
-   - radio 의 이름: 1 스테이지 start clear elite / 2 스테이지 leg0~leg5 (구간 번호) / 3 스테이지 start lap last
+   - radio 의 이름: 1 스테이지 start clear elite / 2 스테이지 leg0~leg5 (구간 번호) / 3 스테이지 start bridge gap last / 4 스테이지 start clear elite locked key
    - 고친 뒤에는 node tools/check-stages.mjs 로 이름을 검사한다
    ========================================================================= */
 window.ApexStoryData = {
@@ -13,15 +13,16 @@ window.ApexStoryData = {
     east:   { name: '류운',        css: '#59c3e8', voice: 210 },
     west:   { name: '브란트',      css: '#ff7a1a', voice: 105 },
     doha:   { name: '도하',        css: '#7ddc5a', voice: 330 },
-    granny: { name: '붕붕 할머니', css: '#ff7fb0', voice: 270 }
+    jaw:    { name: '무쇠턱',      css: '#ff6a4a', voice: 82 }
   },
 
   // 인물이 처음 나올 때 화면을 멈추고 띄우는 이름 카드
   cards: {
     east:   { name: '류운',        sub: '구름을 베는 검객',     note: '길 찾기는 못 벤다',             css: '#59c3e8' },
     west:   { name: '브란트',      sub: '강철의 정복자',        note: '갑옷 무게 40kg, 걱정 무게 0kg', css: '#ff7a1a' },
-    granny: { name: '붕붕 할머니', sub: '겨울 축제 39회 우승',  note: '면허는 묻지 마세요',            css: '#ff7fb0' },
+    jaw:    { name: '무쇠턱',      sub: '황무지 고물상 두목',   note: '환불 불가, 대화 불가',          css: '#ff6a4a' },
     baal:   { name: '바알',        sub: '연구동의 폭군',        note: '무단 점거 중인 자칭 건물주',    css: '#ff4b3a' },
+    nesra:  { name: '네스라',      sub: '군락의 어미',          note: '자녀 수: 세다가 포기함',        css: '#ff4a8a' },
     moloch: { name: '몰록',        sub: '걸어 다니는 공성 병기', note: '통행료: 전 재산과 목숨',        css: '#ff4b3a' }
   },
 
@@ -72,11 +73,11 @@ window.ApexStoryData = {
       ],
       outro: [
         { scene: 'gate', view: 'jeep', lines: [
-          ['narr', '몰록이 무너지고 북쪽 관문이 열렸다. 지프는 거기까지였다.'],
-          ['pal', { east: '쇠말이 숨을 거두었다. 좋은 말이었다.', west: '내가 부순 게 아니다! …조금은 내가 부쉈다.' }] ] },
-        { scene: 'gate', view: 'mountain', lines: [
-          ['doha', '좋은 소식은 도시를 빠져나왔다는 거예요. 나쁜 소식은 이제 차가 없다는 거고요.'],
-          ['me', { east: '산 아래에 불빛이 있다. 노랫소리도 들리는군.', west: '저 아래 마을이다! 음식 냄새가 난다!' }] ] }
+          ['narr', '몰록이 무너지고 북쪽 관문이 열렸다. 마지막 총알과 마지막 기름도 거기서 떨어졌다.'],
+          ['pal', { east: '쇠말이 숨을 거두었다. 총도 배가 고프다는군.', west: '탄창이 비었다! 기름통도 비었다! 내 위장도 비었다!' }] ] },
+        { scene: 'wrecks', view: 'wide', lines: [
+          ['doha', '좋은 소식은 저 덩치 옆에 버려진 차가 있다는 거예요. 나쁜 소식은, 버린 게 아닐 수도 있다는 거고요.'],
+          ['me', { east: '주인 없는 말은 타는 자가 주인이다.', west: '열쇠가 꽂혀 있다! 이건 선물이다!' }] ] }
       ],
       boss: { card: 'moloch', scene: 'plaza', view: 'rise' },
       radio: {
@@ -90,27 +91,25 @@ window.ApexStoryData = {
     },
 
     3: {
-      chapter: '3장', title: '면허 없는 자들의 축제',
+      chapter: '3장', title: '총알 없음, 기름 없음, 양심 없음',
       intro: [
-        { scene: 'village', view: 'wide', lines: [
-          ['narr', '산 아래 눈 마을. 지옥의 재가 아직 닿지 않은 마지막 동네.'],
-          ['narr', '그리고 오늘은 하필, 겨울 축제 레이스 날이다.'] ] },
-        { scene: 'village', view: 'granny', card: 'granny', lines: [
-          ['granny', '천문대로 가는 막차를 타려고? 화물칸에는 차가 세 대만 실려.'],
-          ['granny', '그러니 3등 안에 들어와. 울어도 안 봐준다.'] ] },
-        { scene: 'hill', view: 'watch', lines: [
-          ['doha', '추격대가 산을 넘었어요! 혼자 달아나는 차를 찾고 있어요.'],
-          ['me', { east: '그렇다면 무리에 섞여 달리면 되겠군.', west: '그럼 다 같이 달리면 되겠군! 나는 천재다!' }] ] },
-        { scene: 'village', view: 'grid', lines: [
-          ['doha', '참가자인 척하세요. 놈들이 마을에 닿기 전에 결승선을 지나야 해요!'],
-          ['pal', { east: '잠깐. 이 수레, 우리 둘이 타기엔 너무 작지 않은가.', west: '차가 작다! 내 갑옷은 트렁크에 넣겠다!' }] ] }
+        { scene: 'wrecks', view: 'wide', lines: [
+          ['narr', '쓰러진 몰록의 발치. 버려진 차들이 황무지의 해를 받으며 녹슬고 있었다.'],
+          ['narr', '총알은 없었다. 기름도 없었다. 남의 차는 있었다.'] ] },
+        { scene: 'wrecks', view: 'crew', lines: [
+          ['me', { east: '탄환 없는 총은 비싼 몽둥이다. 오늘은 싸우지 않는다.', west: '총알이 없으면 주먹이다! …저쪽은 트럭이라고? 그럼 후퇴다!' }],
+          ['doha', '산 위에 철문이 있어요. 그 너머가 천문대예요. 거기까지만 달리세요!'] ] },
+        { scene: 'raiders', view: 'boss', card: 'jaw', lines: [
+          ['jaw', '내 차를 훔쳐? 그건 내가 정당하게 훔친 차라고!'],
+          ['jaw', '얘들아, 시동 걸어라. 오늘 저녁은 타이어 볶음이다!'] ] },
+        { scene: 'raiders', view: 'charge', lines: [
+          ['doha', '저 사람들은 총알이 남아 있어요! 우리 차엔 꼬챙이뿐이고요. 차가 부서지기 전에 철문까지 가요!'],
+          ['pal', { east: '뒤에서 먼지가 인다. 꽤 화난 먼지다.', west: '안전띠가 없다! 문짝도 없다! 마음에 든다!' }] ] }
       ],
       outro: [
-        { scene: 'train', view: 'ride', lines: [
-          ['narr', '막차는 상위 세 대를 싣고 산으로 떠났다.'],
-          ['granny', '쫓기는 젊은이치고는 운전이 얌전하구먼.'] ] },
-        { scene: 'empty', view: 'line', lines: [
-          ['narr', '추격대는 제시간에 도착했다. 아무도 없는 결승선에.'] ] },
+        { scene: 'shut', view: 'slam', lines: [
+          ['narr', '철문이 떨어졌다. 늦은 놈들은 문밖에 남았다.'],
+          ['doha', '밖에서 욕하는 소리가 들려요. 아무래도 우리 얘기 같은데요.'] ] },
         { scene: 'summit', view: 'door', lines: [
           ['doha', '천문대가 보여요! 이제 열쇠만 꽂으면… 어, 잠깐만요.'] ] },
         { scene: 'summit', view: 'shade', lines: [
@@ -119,9 +118,45 @@ window.ApexStoryData = {
           ['narr', '다음 장에서 계속.'] ] }
       ],
       radio: {
-        start: ['granny', '눈길에선 겁먹은 쪽이 먼저 미끄러지는 법이야!'],
-        lap: ['doha', '추격대가 산 중턱까지 왔어요. 아직은 축제 구경꾼인 줄 아네요.'],
-        last: ['doha', '마지막 바퀴예요! 기차가 시동을 걸었어요. 세 자리뿐이에요!']
+        start: ['jaw', '거기 서! 그 차 할부도 안 끝났다!'],
+        spike: ['pal', { east: '옆과 뒤에 꼬챙이가 있다. 붙는 놈만 찌른다.', west: '이 차, 꼬챙이가 달렸다! 가까이 오는 놈은 다 꼬치구이다!' }],
+        bridge: ['doha', '앞은 무너진 고가도로예요. 난간은 장식이에요. 사실 장식도 없어요.'],
+        gap: ['pal', { east: '다리가 끊겼다. 망설이면 떨어지고, 달리면 난다.', west: '다리가 끊겼다! 밟아라! 날아라! 나는 눈을 감겠다!' }],
+        last: ['doha', '철문이 보여요! 들어오면 바로 닫을게요. 초대 안 한 손님은 사절이에요!']
+      }
+    },
+
+    4: {
+      chapter: '4장', title: '현관문을 열면 안 되는 이유',
+      intro: [
+        { scene: 'hatch', view: 'keys', lines: [
+          ['narr', '문 양쪽에서 똑같은 열쇠가 돌아갔다. 찰칵. 그리고 문이 열렸다.'],
+          ['me', { east: '열쇠를 쥔 것은 손이 아니다. 낫이다.', west: '악수하려고 했는데 손이 없다! 저건 낫이다!' }] ] },
+        { scene: 'hatch', view: 'swarm', lines: [
+          ['doha', '저건 지옥 것도 아니에요. 벌레예요! 시설 하나를 통째로 먹고 둥지로 바꿔 놨어요!'],
+          ['pal', { east: '하나를 베면 여섯이 온다. 셈이 안 맞는다.', west: '하하! 과녁이 제 발로 뛰어온다! 배달 서비스냐!' }] ] },
+        { scene: 'nest', view: 'wide', lines: [
+          ['narr', '문 너머는 군락이었다. 벽이 숨을 쉬고, 바닥이 입맛을 다셨다.'],
+          ['doha', '맨 안쪽에 어미가 있어요. 어미를 잡아야 문이 닫혀요. 길은… 잠긴 문이 두 개, 열쇠도 두 개예요.'],
+          ['me', { east: '잠긴 문 앞에서는 나도 얌전해진다.', west: '문은 부수면 된다! …안 부서진다고? 그럼 열쇠다!' }],
+          ['doha', '밀수꾼들이 총을 잔뜩 버리고 갔어요. 종류가 아주 많아요. 설명서는 없고요!'] ] }
+      ],
+      outro: [
+        { scene: 'nest', view: 'quiet', lines: [
+          ['narr', '네스라가 쓰러지자 벽이 숨쉬기를 멈췄다.'],
+          ['me', { east: '조용하다. 비로소 내 발소리가 들린다.', west: '이겼다! 그런데 신발에서 이상한 소리가 난다!' }],
+          ['doha', '문이 닫히고 있어요! 그 신발은 그쪽에 두고 오세요!'] ] },
+        { scene: 'summit', view: 'door', lines: [
+          ['doha', '다들 무사하죠? 잠깐, 센서에 점이 하나 더 있어요. 아주 작고… 알 모양이에요.'],
+          ['narr', '다음 장에서 계속.'] ] }
+      ],
+      boss: { card: 'nesra', scene: 'brood', view: 'rise' },
+      radio: {
+        start: ['doha', '붉은 문과 푸른 문이 길을 막고 있어요. 곁방을 뒤져서 열쇠부터 찾으세요!'],
+        clear: ['pal', { east: '바닥의 붉은 물은 물이 아니다. 밟지 마라.', west: '초록 물웅덩이에 발을 담갔다! 발이 아주 뜨겁다! 담그지 마라!' }],
+        elite: ['doha', '아주 큰 게 와요. 정면으로 받으면 아파요. 벽에 처박히게 유도하세요!'],
+        locked: ['doha', '문이 잠겼네요. 열쇠 신호를 지도에 찍었어요. 지나온 길의 곁방이에요!'],
+        key: ['doha', '열쇠가 그냥 놓여 있을 리가 없죠! 사방에서 와요!']
       }
     }
   }

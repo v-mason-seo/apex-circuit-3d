@@ -347,7 +347,8 @@
       st.phase += dt * (3.2 + sp * 1.75 / Math.max(0.8, d.height * 0.5));
       const s = Math.sin(st.phase), co = Math.cos(st.phase), a = o.attack || 0, wind = a > 0 ? Math.min(1, a / 0.45) : 0, hit = a > 0.45 ? Math.min(1, (a - 0.45) / 0.2) * (a > 0.8 ? (1 - a) / 0.2 : 1) : 0;
       const fl = o.flinch || 0, side = o.flinchSide || 1, br = Math.sin(st.t * 2.1) * 0.03, raise = a > 0 ? wind * (1 - (a > 0.45 ? Math.min(1, (a - 0.45) / 0.15) : 0)) : 0;
-      if (d.anim === 'human') {
+      if (d.pose) d.pose({ B, rest, rot, t: st.t, s, co, run, a, wind, hit, raise, fl, side, o });
+      else if (d.anim === 'human') {
         const L = d.lean, sw = run * 0.95;
         rot('hips', 0, s * 0.10 * run, 0); B.hips.position.y = rest.hips.y - 0.03 + Math.abs(co) * 0.07 * run - (o.crouch ? .22 : 0);
         rot('torso', L + run * 0.16 + br - raise * 0.35 + hit * 0.45 - fl * 0.45, -s * 0.16 * run + fl * 0.3 * side, fl * 0.2 * side);
@@ -394,5 +395,6 @@
     };
   }
 
-  window.ApexDemonRig = { KINDS: Object.keys(DEMONS), createDemon, warm: getTemplate };
+  // 다른 파일(hive-rig.js)이 같은 도구로 만든 도안을 더할 수 있다. pose 함수가 있으면 anim 대신 그것으로 움직인다
+  window.ApexDemonRig = { get KINDS() { return Object.keys(DEMONS); }, createDemon, warm: getTemplate, register: defs => Object.assign(DEMONS, defs), parts: { e, c, spike, ball, HUMAN } };
 })();

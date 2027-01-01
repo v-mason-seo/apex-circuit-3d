@@ -1,5 +1,5 @@
 /* =========================================================================
-   RACE SHAPES — 장난감처럼 둥근 도형 (차와 마을이 함께 쓴다)
+   RACE SHAPES — 둥근 도형과 막대 (차와 황무지 구조물이 함께 쓴다)
    - round: 모서리가 둥근 상자. 위로 갈수록 좁아지게 할 수 있다
    - loft: 앞뒤로 단면을 이어 만든 매끈한 덩어리 (차체, 지붕). 자리마다 색을 다르게 칠할 수 있다
    - lathe / dome / cyl: 돌려 만든 도형
@@ -40,7 +40,10 @@
   const cyl = (r0, r1, h, seg = 14) => new THREE.CylinderGeometry(r0, r1, h, seg), ball = (r, seg = 16) => new THREE.SphereGeometry(r, seg, Math.max(6, seg * 0.7 | 0));
   // 옆으로 눕힌 바퀴(축 = X). 타이어 어깨가 둥글다
   const tire = (r, w) => lathe([[r * 0.62, -w / 2], [r * 0.86, -w / 2], [r * 0.97, -w * 0.38], [r, -w * 0.18], [r, w * 0.18], [r * 0.97, w * 0.38], [r * 0.86, w / 2], [r * 0.62, w / 2]], 26).rotateZ(-Math.PI / 2);
-  // 삼각 지붕의 옆벽 (밑변 w, 높이 h, 두께 l)
-  function gable(w, h, l) { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: l, bevelEnabled: false }).translate(0, 0, -l / 2); }
-  window.ApexRaceShapes = { round, loft, lathe, cyl, ball, tire, gable };
+  // 두 점을 잇는 막대. { geo, at }: 도형과 놓을 자리
+  function rod(a, b, r, seg = 7) {
+    const v = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = v.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.multiplyScalar(1 / L));
+    return { geo: cyl(r, r, L, seg).applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(q)), at: a.map((n, i) => (n + b[i]) / 2) };
+  }
+  window.ApexRaceShapes = { round, loft, lathe, cyl, ball, tire, rod };
 })();

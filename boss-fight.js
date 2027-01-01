@@ -7,8 +7,8 @@
    ========================================================================= */
 (() => {
   'use strict';
-  const PATTERN_NAMES = ['fan', 'slam', 'charge', 'rain', 'spiral'];
-  const ORB = { fan: { color: 0xff5a14, core: 0xffe9a0, speed: 23, r: 0.44, dmg: 13 }, spiral: { color: 0xd040ff, core: 0xffe0ff, speed: 11, r: 0.36, dmg: 9 } };
+  const PATTERN_NAMES = ['fan', 'slam', 'charge', 'rain', 'spiral', 'spikes', 'acid', 'spray', 'brood'];
+  const ORB = { fan: { color: 0xff5a14, core: 0xffe9a0, speed: 23, r: 0.44, dmg: 13 }, spiral: { color: 0xd040ff, core: 0xffe0ff, speed: 11, r: 0.36, dmg: 9 }, spray: { color: 0x8cf01a, core: 0xf0ffc0, speed: 20, r: 0.34, dmg: 9, pool: 0.25 } };
 
   // ctx: stage-run 이 받은 것과 같다. run: { isOver(), spawnFoes(rm, list, summoned) }
   function createBossFight(ctx, run) {
@@ -28,7 +28,7 @@
     function shoot(e, yaw, o, y = 2.9) { // 플레이어 높이로 내려오는 탄
       const from = new THREE.Vector3(e.pos.x + Math.sin(yaw) * 1.5, y, e.pos.z + Math.cos(yaw) * 1.5), d = Math.max(4, Math.hypot(fps.pos.x - from.x, fps.pos.z - from.z)); enemyAI.spawnOrb(from, new THREE.Vector3(Math.sin(yaw), (fps.pos.y - 0.3 - y) / d, Math.cos(yaw)).normalize(), o, e.pos.clone());
     }
-    function mark(x, z, r, delay, dmg) { const disc = flat(discGeo, 0xff3010, 0.3), rim = flat(rimGeo, 0xffb030, 0.9); [disc, rim].forEach((m, i) => { m.position.set(x, 0.06 + i * 0.01, z); m.scale.setScalar(i ? r : 0.01); }); B.marks.push({ disc, rim, x, z, r, t: 0, delay, dmg }); }
+    function mark(x, z, r, delay, dmg, acid = 0) { const disc = flat(discGeo, acid ? 0x6ad010 : 0xff3010, 0.3), rim = flat(rimGeo, acid ? 0xc8ff4a : 0xffb030, 0.9); [disc, rim].forEach((m, i) => { m.position.set(x, 0.06 + i * 0.01, z); m.scale.setScalar(i ? r : 0.01); }); B.marks.push({ disc, rim, x, z, r, t: 0, delay, dmg, acid }); }
     function wave(x, z, dmg, speed = 15) { const m = flat(waveGeo, 0xff7a1a, 0.95); m.position.set(x, 0.12, z); B.waves.push({ m, x, z, r: 1.5, speed, dmg, hit: false }); }
     const hurt = (n, from) => ctx.hurtPlayer(n, from), distTo = (x, z) => Math.hypot(fps.pos.x - x, fps.pos.z - z);
 
@@ -40,7 +40,7 @@
       }
       for (let i = B.marks.length - 1; i >= 0; i--) {
         const k = B.marks[i]; k.t += dt; k.disc.scale.setScalar(Math.max(0.01, k.r * Math.min(1, k.t / k.delay))); if (k.t < k.delay) continue;
-        ctx.boom(new THREE.Vector3(k.x, 0.8, k.z), k.r, 0xff5a1a); if (distTo(k.x, k.z) < k.r && fps.pos.y - fps.eyeHeight < 2) hurt(k.dmg, new THREE.Vector3(k.x, 1, k.z)); wipe(k.disc); wipe(k.rim); B.marks.splice(i, 1);
+        ctx.boom(new THREE.Vector3(k.x, 0.8, k.z), k.r, k.acid ? 0x8cf01a : 0xff5a1a); if (k.acid) enemyAI.pool(k.x, k.z, k.r * 0.85, k.acid, 5); if (distTo(k.x, k.z) < k.r && fps.pos.y - fps.eyeHeight < 2) hurt(k.dmg, new THREE.Vector3(k.x, 1, k.z)); wipe(k.disc); wipe(k.rim); B.marks.splice(i, 1);
       }
     }
     const PATTERNS = {
@@ -69,13 +69,31 @@
       spiral: { step({ e, dt, t, dist, out }) {
         e.root.rotation.y += dt * 2.6; out.attack = 0.5; if (t > 0.5 && t - 0.5 > B.n * 0.13 && B.n < 20) { B.n++; for (let i = 0; i < 3; i++) shoot(e, e.root.rotation.y + i * 2.094, ORB.spiral, 1.5); if (B.n % 3 === 0) ctx.sound('orb', dist); } if (t > 3.4) begin(null);
       } },
+      // 땅속으로 가시를 밀어 보낸다. 줄과 줄 사이로 비킨다
+      spikes: { step({ e, dt, t, out }) {
+        const yaw = aimYaw(e, dt, 6), n = 1 + B.phase, k = t - 0.7; out.attack = k < 0 ? t / 0.7 * 0.44 : 0.5 + (k % 0.75) * 0.6;
+        if (k > B.n * 0.75 && B.n < n) { const m = B.phase >= 2 ? 5 : 3; for (let i = 0; i < m; i++) enemyAI.spikeLine(e.pos, yaw + (i - (m - 1) / 2) * 0.38 + (B.n % 2 ? 0.19 : 0), { n: 11, gap: 2.1, r: 1.35, dmg: 17 }, 0.45); B.n++; fps.camShake = Math.min(0.3, fps.camShake + 0.12); } if (k > n * 0.75 + 0.3) begin(null);
+      } },
+      // 산성 덩이를 뿌린다. 떨어진 자리에 웅덩이가 남는다
+      acid: { step({ e, dt, t, dist, out }) {
+        aimYaw(e, dt); out.attack = t < 0.5 ? 0.42 : 0.5 + (t * 1.4) % 0.4; if (B.n < 2 + B.phase && t > 0.4 + B.n * 0.5) { const g = 1.0; mark(fps.pos.x, fps.pos.z, 2.8, g, 14, 7); const f = pick(B.rm.free); mark(f.x, f.z, 2.8, g + 0.1, 14, 7); B.n++; ctx.sound('squelch', dist); } if (t > 1.4 + B.phase * 0.5) begin(null);
+      } },
+      // 산성 물줄기를 부채처럼 훑는다. 웅크리거나 뛰어서 넘기 어려우니 반대쪽으로 돌거나 기둥 뒤로 숨는다
+      spray: { far: 5, step({ e, dt, t, dist, out }) {
+        if (t < 0.7) { aimYaw(e, dt, 7); out.attack = t / 0.7 * 0.44; B.side = B.side || 1; return; } out.attack = 0.55; const k = (t - 0.7) / 1.7; if (B.n === 0) B.base = Math.atan2(fps.pos.x - e.pos.x, fps.pos.z - e.pos.z);
+        while (B.n < 30 && k > B.n / 30) { const a = B.base + B.side * (B.n / 29 - 0.5) * 2.0; e.root.rotation.y = a; shoot(e, a, ORB.spray, 2.6); if (B.n % 4 === 0) ctx.sound('orb', dist); B.n++; } if (k > 1.25) { B.side *= -1; begin(null); }
+      } },
+      // 알을 깨워 새끼를 부른다. 이미 많으면 쓰지 않는다
+      brood: { ok: () => run.foes() < 5, step({ e, dt, t, dist, out }) {
+        aimYaw(e, dt, 2); out.attack = t < 0.9 ? t / 0.9 * 0.44 : 0.7; if (t > 0.9 && !B.hit) { B.hit = true; ctx.sound('screech', dist); run.spawnFoes(B.rm, Array.from({ length: 2 + B.phase }, () => ({ kind: 'ripper' })), true); } if (t > 1.6) begin(null);
+      } },
       // 가까이 붙었을 때 할퀴기 (다가가다 저절로 나온다)
       melee: { step({ e, dt, t, dist, out }) {
         aimYaw(e, dt, 7); out.attack = Math.min(1, t / 0.9); if (t > 0.45 && !B.hit) { B.hit = true; ctx.sound('slash', dist); if (dist < 4.6 && fps.pos.y - fps.eyeHeight < 2.6) hurt(18, e.pos); } if (t > 0.95) begin(null);
       } }
     };
     function nextAct(dist) { // 비중만큼 이름을 넣은 통에서, 방금 쓴 공격을 빼고 하나 고른다
-      const pool = Object.entries(phaseOf().patterns).flatMap(([n, w]) => { const p = PATTERNS[n]; return (p.near && dist >= p.near) || (p.far && dist <= p.far) ? [] : Array(w).fill(n); });
+      const pool = Object.entries(phaseOf().patterns).flatMap(([n, w]) => { const p = PATTERNS[n]; return (p.ok && !p.ok()) || (p.near && dist >= p.near) || (p.far && dist <= p.far) ? [] : Array(w).fill(n); });
       const list = pool.filter(a => a !== B.last); return pick(list.length ? list : pool.length ? pool : Object.keys(phaseOf().patterns));
     }
     function enterPhase(e, want) {

@@ -9,13 +9,13 @@
   'use strict';
   const BASE = 'audio/';
   // 이름: 녹음 개수
-  const BANK = /*BANK*/{ alarm: 1, ar: 4, barrett: 4, beam: 1, bell: 2, blip: 3, boom: 4, boomfar: 2, boost: 2, boss: 1, bump: 2, buy: 1, cannon: 1, casing: 4, cheer: 1, chest: 2, clear: 1, click: 2, close: 1, count: 1, crack: 4, dash: 2, debris: 2, deny: 1, deploy: 1, die: 4, diebig: 4, dieman: 4, door: 1, flesh: 4, freeze: 1, fuse: 1, glass: 4, go: 1, gore: 4, growl: 3, heal: 1, heart: 1, hiss: 1, hole: 1, land: 2, lap: 1, launcher: 2, level: 1, lock: 1, lockon: 1, lose: 1, magin: 1, magout: 2, metal: 4, nova: 1, open: 1, orb: 3, pad: 1, page: 1, pausein: 1, pauseout: 1, pistol: 4, pump: 2, racelose: 1, racewin: 1, rack: 2, ring: 1, roar: 3, rocket: 2, round: 1, shell: 2, shotgun: 4, slam: 3, slowin: 1, slowout: 1, snow: 4, spark: 3, spawn: 2, step: 6, stone: 3, tap: 2, tick: 1, toot: 1, unlock: 1, whistle: 1, whoosh: 3, win: 1, wood: 3, zap: 4 }/*END*/;
+  const BANK = /*BANK*/{ alarm: 1, ar: 4, barrett: 4, beam: 1, bell: 2, blip: 3, boom: 4, boomfar: 2, boost: 2, boss: 1, bump: 2, buy: 1, cannon: 1, casing: 4, chest: 2, clear: 1, click: 2, close: 1, count: 1, crack: 4, dash: 2, debris: 2, deny: 1, deploy: 1, die: 4, diebig: 4, dieman: 4, door: 1, flesh: 4, freeze: 1, fuse: 1, glass: 4, go: 1, gore: 4, growl: 3, heal: 1, heart: 1, hiss: 1, hole: 1, land: 2, lap: 1, launcher: 2, level: 1, lock: 1, lockon: 1, lose: 1, magin: 1, magout: 2, metal: 4, nova: 1, open: 1, orb: 3, pad: 1, page: 1, pausein: 1, pauseout: 1, pistol: 4, pump: 2, racelose: 1, racewin: 1, rack: 2, ring: 1, roar: 3, rocket: 2, round: 1, shell: 2, shotgun: 4, slam: 3, slowin: 1, slowout: 1, spark: 3, spawn: 2, step: 6, stone: 3, tap: 2, tick: 1, toot: 1, unlock: 1, whistle: 1, whoosh: 3, win: 1, wood: 3, zap: 4 }/*END*/;
 
   // 반복음: 되풀이하는 길이(초). 파일 앞뒤에는 PAD 초만큼 이어지는 소리가 더 붙어 있어, 디코더가 앞을 조금 밀어도 이음매가 맞는다
   const PAD = 0.12;
   const LOOPS = /*LOOPS*/{ arc: 4.1, chug: 5.6, heli: 5.1, jeep_hi: 2.4, jeep_lo: 2.4, kart_hi: 2.4, kart_lo: 2.4, kart_mid: 2.4, room: 4.723946, skid: 2.95, wind: 8 }/*END*/;
   // 배경 음악은 커서 처음 쓸 때 하나씩 받는다
-  const MUSIC = /*MUSIC*/{ boss: 42.477868, fort: 76.799524, race: 84, ride: 113.668934, story: 53.5 }/*END*/;
+  const MUSIC = /*MUSIC*/{ boss: 42.477868, fort: 76.799524, ride: 113.668934, story: 53.5 }/*END*/;
 
   const buffers = {}, last = {}, tracks = {};
   let loading = null, decoder = null;
@@ -168,7 +168,7 @@
       const L = layers.map(([name, base]) => { const v = spin(name, f, Math.random() * 2); return v && Object.assign(v, { base }); }); if (L.some(v => !v)) { L.forEach(v => v && v.src.stop()); return null; }
       return {
         set(rpm, gain, tone, ease = 0.05) {
-          const t = ctx.currentTime, x = Math.log(rpm); L.forEach((v, i) => {
+          const t = ctx.currentTime, x = Math.log(Math.max(1, rpm)); L.forEach((v, i) => {
             const lo = i ? Math.log(L[i - 1].base) : -99, me = Math.log(v.base), hi = i < L.length - 1 ? Math.log(L[i + 1].base) : 99, k = x < me ? (i ? Math.max(0, (x - lo) / (me - lo)) : 1) : (i < L.length - 1 ? Math.max(0, (hi - x) / (hi - me)) : 1);
             v.src.playbackRate.setTargetAtTime(Math.max(0.4, Math.min(2.4, rpm / v.base)), t, ease); v.g.gain.setTargetAtTime(Math.sin(k * Math.PI / 2), t, ease);
           }); out.gain.setTargetAtTime(gain, t, 0.08); f.frequency.setTargetAtTime(tone, t, 0.08);

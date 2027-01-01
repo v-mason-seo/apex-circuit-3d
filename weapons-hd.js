@@ -328,7 +328,9 @@
         muzzleColor: 0xff6b22, tracerColor: 0xff8833, sfxType: 'launcher', explosionRadius: 16,
         rarityColor: 0xfacc15, dropWeight: 8,
         stats: { dmg: 100, rof: 18, acc: 78, mob: 50 }
-      }
+      },
+      // 5번부터는 arsenal.js 에 있다. 스테이지 파일의 loot.guns 에 적은 곳에서만 나오고, 무기고에는 보이지 않는다
+      ...(window.ApexArsenal ? window.ApexArsenal.CATALOG.map(w => ({ ...w, build: true })) : [])
     ];
 
     /* -----------------------------------------------------------------------
@@ -763,6 +765,9 @@
         muzzlePos.set(0, 0.052, -1.09);
         ejectPos.set(0.046, 0.056, -0.04);
 
+      } else if (meta.build) {
+        const made = window.ApexArsenal.build(meta, { root, anim, MAT, addBox, addCyl, addExtrudedProfile, addTacticalHand, hands: includeHands });
+        muzzlePos.set(...made.muzzle); if (made.eject) ejectPos.set(...made.eject);
       } else {
         // =====================================================================
         // 05: RPG-7V2 TACTICAL LAUNCHER (Flared Venturi + Heat-Shield Bands + PGO-7 Scope + Sculpted PG-7V Warhead)
@@ -815,7 +820,7 @@
       // 3D ATTACHABLE GUNSMITH PART MOUNTS (Physically Appears on Gun in 3D!)
       // =====================================================================
       const attachments3D = {};
-      if (includeHands) {
+      if (includeHands && !meta.build) { // arsenal.js 의 총은 부착물이 성능에만 반영된다
         const mz = muzzlePos;
         const railY = getOpticRailY(meta.id);
         const railZ = meta.id === 0 ? -0.02 : -0.06;
@@ -983,6 +988,7 @@
       flashGrp.add(sideJet);
       flashGrp.visible = false;
       root.add(flashGrp);
+      if (meta.build) flashGrp.traverse(o => { if (o.isMesh && o.material !== flashCoreMat) { o.material = o.material.clone(); o.material.color.setHex(meta.muzzleColor); } });
 
       root.traverse(obj => {
         if (obj.isMesh) { obj.frustumCulled = false; obj.renderOrder = 10; }
@@ -1285,7 +1291,7 @@
           grp.rotation.y = 0.24;
           grp.rotation.z = -0.04;
           pScene.add(grp);
-          const v = views[id] || views[1];
+          const v = views[id] || { cam: [1.15, 0.18, -0.16], look: [0, 0.0, -0.20] };
           pCam.position.set(v.cam[0], v.cam[1], v.cam[2]);
           pCam.lookAt(v.look[0], v.look[1], v.look[2]);
           shoot();

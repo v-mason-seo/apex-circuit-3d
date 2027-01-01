@@ -161,13 +161,14 @@
       const _sunOffsetNight = new THREE.Vector3(145, 225, -185);
       const _sunOffsetDusk = new THREE.Vector3(210, 96, -245);
       const _sunOffsetDay = new THREE.Vector3(155, 270, -185);
+      const _sunOffsetWaste = new THREE.Vector3(215, 190, -190); // 황무지 레이싱
       function updateShadowFollow(tx, ty, tz) {
         if (!dirLight.castShadow) return;
         // Snap target to shadow texel grid so shadows stay razor-sharp with zero swimming!
         const texel = (dCam * 2) / shadowRes;
         const sx = Math.round(tx / texel) * texel;
         const sz = Math.round(tz / texel) * texel;
-        const off = state.timeMode === 'day' || postFX.look
+        const off = activeArenaImpl === raceArena ? _sunOffsetWaste : state.timeMode === 'day'
           ? _sunOffsetDay
           : (state.timeMode === 'sunset' ? _sunOffsetDusk : _sunOffsetNight);
         dirLight.target.position.set(sx, ty, sz);
@@ -1835,7 +1836,7 @@
         isSoundOn: () => state.soundOn,
         music: (lvl, fever) => { // 스테이지 1은 요새, 2는 추격, 보스가 있으면 보스전 음악
           const sfx = fpsSystem && fpsSystem.sfx; if (!sfx || !sfx.bed) return false; const run = fpsSystem.stage, boss = ride && ride.active ? lvl >= 5 : run.active ? run.bossAlive() : lvl >= 5;
-          if (!(ride && ride.active)) sfx.bed('air', 'room', { gain: 0.5 }); return sfx.bed('music', boss ? 'boss' : ride && ride.active ? 'ride' : 'fort', { gain: boss ? 0.30 : 0.24, rate: fever ? 1.04 : 1, ease: 0.4 });
+          if (!(ride && ride.active)) sfx.bed('air', 'room', { gain: 0.5 }); return sfx.bed('music', boss ? 'boss' : ride && ride.active ? 'ride' : 'fort', { gain: boss ? 0.30 : 0.24, rate: (fever ? 1.04 : 1) * ((arenaSystem && arenaSystem.isStage && (window.ApexStages.current().look || {}).music) || 1), ease: 0.4 });
         },
         onExplosion: (pos, radius, chain) => fpsSystem.spawnVolumetricExplosion(pos, radius, chain),
         onDamagePlayer: (dmg, tSec) => fpsSystem.damagePlayer(dmg, tSec),
@@ -1860,7 +1861,7 @@
         award: pts => { player.points += pts; syncEconomyUI(); saveProfile(); },
         onEnd: r => { combatDirector.director.matchState = r.win ? 'victory' : 'wasted'; setTimeout(() => { if (rideRun.active && rideRun.S.result) combatDirector.showReport(r); }, 500); }
       });
-      const raceLook = window.ApexRaceLook.createLook(), raceRun = window.ApexRaceRun.createRaceRun({ scene, camera, map: raceArena, award: pts => { player.points += pts; syncEconomyUI(); saveProfile(); }, onEnd: r => { combatDirector.director.matchState = r.win ? 'victory' : 'wasted'; combatDirector.showReport(r); }, sound: { sfx: fpsSystem.sfx, fx: fpsSystem.playFxSound, audio: () => { initAudio(); return audio.ctx; }, on: () => state.soundOn } });
+      const raceRun = window.ApexRaceRun.createRaceRun({ scene, camera, map: raceArena, award: pts => { player.points += pts; syncEconomyUI(); saveProfile(); }, onEnd: r => { combatDirector.director.matchState = r.win ? 'victory' : 'wasted'; combatDirector.showReport(r); }, sound: { sfx: fpsSystem.sfx, fx: fpsSystem.playFxSound, audio: () => { initAudio(); return audio.ctx; }, on: () => state.soundOn } });
       let ride = rideRun; // 지금 맡은 차량 스테이지. 지프와 레이싱이 같은 규격이라 아래에서는 구분하지 않는다
       window.ApexRideRun.current = rideRun; window.ApexRaceRun.current = raceRun; // 콘솔과 자동 점검에서 상태를 볼 때 쓴다
       registerSharedMats({ extra: carSystemHD.sharedExtraMats });
@@ -1870,8 +1871,8 @@
         sound: (name, dist = 0) => { initAudio(); fpsSystem.playFxSound(name, dist); },
         music: () => { initAudio(); fpsSystem.sfx.bed('music', 'story', { gain: 0.5, ease: 0.5 }); },
         blip: (hz, len = 0.055, vol = 0.035) => { if (!state.soundOn || !audio.ctx || fpsSystem.sfx.sample('blip', { gain: vol * 12, rate: hz / 300, spread: 0.09 })) return; const c = audio.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(hz * (0.93 + Math.random() * 0.14), t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + len + 0.02); },
-        draw: (sc, cam, clean) => { postFX.look = clean ? raceLook : null; renderer.shadowMap.needsUpdate = true; postFX.render(sc, cam); },
-        save: () => { const keys = ['look', 'garageMode', 'duskFactor', 'exposure', 'adsZoom', 'speedFactor', 'boostFactor', 'impact', 'killPulse'], old = keys.map(k => postFX[k]); keys.slice(1).forEach(k => { postFX[k] = k === 'exposure' ? 1 : 0; }); return () => { keys.forEach((k, i) => { postFX[k] = old[i]; }); if (!postFX.look) raceLook.release(); renderer.shadowMap.needsUpdate = true; }; },
+        draw: (sc, cam) => { renderer.shadowMap.needsUpdate = true; postFX.render(sc, cam); },
+        save: () => { const keys = ['garageMode', 'duskFactor', 'exposure', 'adsZoom', 'speedFactor', 'boostFactor', 'impact', 'killPulse'], old = keys.map(k => postFX[k]); keys.forEach(k => { postFX[k] = k === 'exposure' ? 1 : 0; }); return () => { keys.forEach((k, i) => { postFX[k] = old[i]; }); renderer.shadowMap.needsUpdate = true; }; },
         resume: () => { prevTime = performance.now(); }
       });
 
@@ -3681,10 +3682,10 @@
           return;
         }
 
-        // 스테이지: [M] 지도·가방. 창이 열려 있을 때 [1][2] 총, [3] 나이프
+        // 스테이지: [M] 지도·가방. 창이 열려 있을 때 가방 칸 번호는 총, 그다음 번호는 나이프
         if (gameScreen === 'race' && fpsSystem && fpsSystem.stage.active && fpsSystem.fps.active) {
           if (code === 'KeyM' && !e.repeat) { e.preventDefault(); fpsSystem.toggleArmory('map'); return; }
-          if (fpsSystem.fps.armoryOpen && /^Digit[123]$/.test(code) && !e.repeat) { fpsSystem.equipWeapon(Number(code.slice(5)) - 1, false); return; }
+          if (fpsSystem.fps.armoryOpen && /^Digit[1-9]$/.test(code) && Number(code.slice(5)) <= fpsSystem.stage.STAGE.bag + 1 && !e.repeat) { fpsSystem.equipWeapon(Number(code.slice(5)) - 1, false); return; }
         }
 
         // Pause Menu Shortcuts: [B] Armory / [R] Restart!
@@ -4239,7 +4240,8 @@
         if (activeArenaImpl === stageArena && gameScreen !== 'car') { // 실내는 시간대와 상관없이 형광등 아래
           scene.fog.color.setHex(0x1b2230); scene.background.setHex(0x0b0e14);
           postFX.duskFactor = 0.15; postFX.exposure = 1.0;
-          postFX.bloomStrength = gfxQuality === 'ultra' ? 0.3 : 0.2;
+          postFX.bloomStrength = gfxQuality === 'ultra' ? 0.3 : 0.2; const k = window.ApexStages.current().look;
+          if (k) { scene.fog.color.setHex(k.fog); scene.background.setHex(k.back); postFX.exposure = k.exposure; postFX.bloomStrength = gfxQuality === 'ultra' ? k.bloom : k.bloom * 0.7; }
         }
         if (activeArenaImpl === rideArena && gameScreen !== 'car') { // 먼지 낀 도심: 안개가 먼 건물을 가린다
           scene.fog.color.setHex(isDay ? 0xc9c3b2 : (isSunset ? 0xd9946a : 0x1a2338)); scene.fog.density = 0.0068;
@@ -4247,11 +4249,11 @@
         }
         carSystemHD.headlightConeMat.opacity = (gameScreen === 'car' || isDay) ? 0.0 : (isSunset ? 0.04 : 0.11);
         syncEnvMap();
-        const snowy = activeArenaImpl === raceArena && gameScreen !== 'car' && gameScreen !== 'char'; setShadowSpan(snowy ? 58 : 98); if (!snowy && postFX.look) raceLook.release(); postFX.look = snowy ? raceLook : null; // 레이싱만 만화풍을 끈다
-        if (snowy) { // 설원은 시간대와 상관없이 맑은 낮
-          scene.fog.color.setHex(0xbfd6ec); scene.background.setHex(0xa9cdec); scene.fog.density = raceRun.fog;
-          skyObj.uniforms.uDusk.value = 0; skyObj.uniforms.uDay.value = 1; postFX.duskFactor = 0; postFX.exposure = 0.92; postFX.bloomStrength = 0.14;
-          if (envMaps.day && envMaps.day.texture) scene.environment = envMaps.day.texture;
+        const waste = activeArenaImpl === raceArena && gameScreen !== 'car' && gameScreen !== 'char'; setShadowSpan(waste ? 64 : 98);
+        if (waste) { // 황무지는 시간대와 상관없이 모래 먼지 낀 해 질 녘
+          scene.fog.color.setHex(0xc98a62); scene.background.setHex(0xc98a62); scene.fog.density = raceRun.fog;
+          skyObj.uniforms.uDusk.value = 1; skyObj.uniforms.uDay.value = 0; postFX.duskFactor = 0.3; postFX.exposure = 1.0; postFX.bloomStrength = 0.2;
+          if (envMaps.dusk && envMaps.dusk.texture) scene.environment = envMaps.dusk.texture;
         }
       }
 
@@ -4293,11 +4295,12 @@
         }
         if (activeArenaImpl === stageArena) {
           hemiLight.color.setHex(0xE8EEF6); hemiLight.groundColor.setHex(0x5A5148); hemiLight.intensity = 0.5;
-          dirLight.color.setHex(0xFFF0D8); dirLight.intensity = 0.55;
+          dirLight.color.setHex(0xFFF0D8); dirLight.intensity = 0.55; const k = window.ApexStages.current().look;
+          if (k) { hemiLight.color.setHex(k.hemi[0]); hemiLight.groundColor.setHex(k.hemi[1]); hemiLight.intensity = k.hemi[2]; dirLight.color.setHex(k.sun[0]); dirLight.intensity = k.sun[1]; }
         }
         if (activeArenaImpl === raceArena) {
-          hemiLight.color.setHex(0xDCEBFF); hemiLight.groundColor.setHex(0x8FA3BC); hemiLight.intensity = 0.36;
-          dirLight.color.setHex(0xFFEBC8); dirLight.intensity = 0.98; headSpot.intensity = 0;
+          hemiLight.color.setHex(0xFFD8B0); hemiLight.groundColor.setHex(0x5A3A34); hemiLight.intensity = 0.7;
+          dirLight.color.setHex(0xFFCF9A); dirLight.intensity = 1.45; headSpot.intensity = 0;
         }
 
         if (groundMat.map) groundMat.map.dispose();
@@ -7360,7 +7363,7 @@
             // RAZOR-SHARP ZOOM CLARITY: Suppress Fog & Bloom while Aiming/Scoped so zoomed sights are 100% crystal clear!
             const adsZ = fpsSystem.getAdsBlend ? fpsSystem.getAdsBlend() : 0;
             postFX.adsZoom = adsZ;
-            const baseFog = state.timeMode === 'day' ? 0.00018 : (state.timeMode === 'sunset' ? 0.00022 : 0.00028);
+            const look = activeArenaImpl === stageArena && window.ApexStages.current().look, baseFog = look ? look.density : state.timeMode === 'day' ? 0.00018 : (state.timeMode === 'sunset' ? 0.00022 : 0.00028);
             scene.fog.density = baseFog * (1.0 - adsZ * 0.88);
           }
           if (combatDirector && fpsSystem) {
@@ -7430,8 +7433,8 @@
             const s0 = 40 + (Math.sin(tSec * 0.05) * 0.5 + 0.5) * 260, a = rideArena.path(s0, Math.sin(tSec * 0.11) * 2.5, {}), b = rideArena.path(s0 + 24, 0, {});
             camera.position.set(a.x, 3.4 + Math.sin(tSec * 0.3) * 0.7, a.z); camera.lookAt(b.x, 3.2, b.z); updateShadowFollow(b.x, 0, b.z); rideArena.focus(s0); scene.fog.density = 0.0068;
           } else if (activeArenaImpl === raceArena) { // 트랙 위를 따라 천천히 내려다본다
-            const T = raceArena.track, a = T.path(T.start + tSec * 7, -16, {}), b = T.path(T.start + tSec * 7 + 34, 0, {});
-            camera.position.set(a.x, Math.max(a.y, T.terrain(a.x, a.z)) + 17, a.z); camera.lookAt(b.x, b.y, b.z); updateShadowFollow(b.x, b.y, b.z); scene.fog.density = raceRun.fog;
+            const T = raceArena.track, s0 = T.start + 20 + (tSec * 9) % (T.finish - T.start - 80), a = T.path(s0, -9, {}), b = T.path(s0 + 40, 0, {});
+            camera.position.set(a.x, Math.max(a.y, T.terrain(a.x, a.z)) + 9, a.z); camera.lookAt(b.x, b.y, b.z); updateShadowFollow(b.x, b.y, b.z); scene.fog.density = raceRun.fog;
           } else if (activeArenaImpl === stageArena) {
             const sp = stageArena.getPlayerSpawn(); // 시작 로비 안을 천천히 돈다
             camera.position.set(sp.x + Math.sin(ang) * 7.5, 2.9 + Math.sin(tSec * 0.4) * 0.5, sp.z + Math.cos(ang) * 7.5);

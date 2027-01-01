@@ -61,8 +61,7 @@
   function rng(seed) { let s = seed % 2147483647 || 1; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
 
   /* ------------------------------ 이펙트 ------------------------------ */
-  // soft: 잉크 선 없는 부드러운 뭉게구름 (레이싱 스테이지)
-  function createFX(scene, { soft = false } = {}) {
+  function createFX(scene) {
     const group = new THREE.Group(); scene.add(group);
     // 만화풍 뭉게구름: 경계가 딱 떨어지고 가장자리에 잉크 선이 있다. glow 는 테두리 없이 더해지는 빛
     function cloud(max, glow) {
@@ -72,7 +71,6 @@
         vertexShader: 'attribute vec3 aColor; attribute vec3 aData; varying vec3 vC; varying vec2 vD; uniform float uH; void main(){ vC=aColor; vD=aData.yz; vec4 p=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*p; gl_PointSize=min(480.0, aData.x*projectionMatrix[1][1]*uH/max(0.1,-p.z)); }',
         fragmentShader: glow
           ? 'varying vec3 vC; varying vec2 vD; void main(){ float r=length(gl_PointCoord-0.5)*2.0; float a=1.0-smoothstep(0.25,1.0,r); gl_FragColor=vec4(vC*a*vD.x,a*vD.x); }'
-          : soft ? 'varying vec3 vC; varying vec2 vD; void main(){ vec2 q=gl_PointCoord-0.5; float r=length(q)*2.0; float a=1.0-smoothstep(0.35,1.0,r); float lit=0.86+0.14*smoothstep(-0.4,0.4,q.x*0.4-q.y); gl_FragColor=vec4(vC*lit,a*vD.x); }'
           : 'varying vec3 vC; varying vec2 vD; void main(){ vec2 q=gl_PointCoord-0.5; float n=atan(q.y,q.x); float r=length(q)*2.0; float e=0.86+0.07*sin(n*5.0+vD.y*20.0)+0.05*sin(n*9.0-vD.y*31.0); if(r>e) discard; float ink=smoothstep(e-0.15,e-0.09,r); float lit=q.x*0.5-q.y>0.02?1.0:0.72; gl_FragColor=vec4(vC*lit*(1.0-ink*0.75),vD.x); }'
       });
       const pts = new THREE.Points(g, mat); pts.frustumCulled = false; pts.renderOrder = glow ? 6 : 5; group.add(pts);
