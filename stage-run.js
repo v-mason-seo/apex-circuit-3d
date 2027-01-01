@@ -63,6 +63,11 @@
       if (S.bag.length < STAGE.bag) { S.bag.push(it); select(S.bag.length - 1, true); } else { old = item(); S.bag[S.cur] = it; select(S.cur, true); }
       return old && { wId: old.wId, gun: old.gun };
     }
+    // 가방 순서 바꾸기. 손에 든 총은 그대로 두고 칸 번호만 바뀌며, 숫자 키·휠·화면 아래 총 목록이 모두 이 순서를 따른다
+    function move(from, to) {
+      to = Math.max(0, Math.min(S.bag.length - 1, to)); if (!S.bag[from] || from === to) return false;
+      const held = item(); S.bag.splice(to, 0, S.bag.splice(from, 1)[0]); S.cur = S.bag.indexOf(held); ctx.refresh(); return true;
+    }
     const compare = () => (S.bag.length < STAGE.bag ? { free: `${S.bag.length}/${STAGE.bag}` } : { wId: item().wId, gun: item().gun });
 
     /* ------------------------------ 방 전투 ------------------------------ */
@@ -230,7 +235,8 @@
     function gunHtml(it, i) {
       if (!it) return `<div class="sp-gun empty"><i>${i + 1}</i><h4>빈 칸</h4><p>${window.ApexTouch.on() ? '바닥에 떨어진 총에 다가가 카드를 누르세요' : '바닥에 떨어진 총을 <kbd>E</kbd> 로 주우세요'}</p></div>`;
       const G = GRADES[it.gun.grade], w = catalog[it.wId], parts = partNames(it.gun);
-      return `<button type="button" class="sp-gun${i === S.cur && !fps.meleeOut ? ' on' : ''}" data-slot="${i}" style="--gc:${G.css}"><i>${i + 1}</i><h4>${gunName(it.gun, w.name)}</h4>${w.trait ? `<p class="gc-trait">${w.trait}</p>` : ''}<p>${G.name} · ${w.catLabel} · 피해 ${Math.round(w.damage * gunPower(it.wId) * G.dmg)}${w.pellets > 1 ? `×${w.pellets}` : ''}</p><ul>${it.gun.skills.map(s => `<li>${BY_ID[s].icon} <b>${BY_ID[s].name}</b> ${BY_ID[s].desc}</li>`).join('')}${parts.length ? `<li>🔧 ${parts.join(', ')}</li>` : ''}</ul></button>`;
+      const arrow = (d, mark, say) => `<button type="button" data-move="${d}" aria-label="${w.name} ${say}"${S.bag[i + d] ? '' : ' disabled'}>${mark}</button>`;
+      return `<div class="sp-slot" data-drag="${i}"><button type="button" class="sp-gun${i === S.cur && !fps.meleeOut ? ' on' : ''}" data-slot="${i}" style="--gc:${G.css}"><i>${i + 1}</i><h4>${gunName(it.gun, w.name)}</h4>${w.trait ? `<p class="gc-trait">${w.trait}</p>` : ''}<p>${G.name} · ${w.catLabel} · 피해 ${Math.round(w.damage * gunPower(it.wId) * G.dmg)}${w.pellets > 1 ? `×${w.pellets}` : ''}</p><ul>${it.gun.skills.map(s => `<li>${BY_ID[s].icon} <b>${BY_ID[s].name}</b> ${BY_ID[s].desc}</li>`).join('')}${parts.length ? `<li>🔧 ${parts.join(', ')}</li>` : ''}</ul></button>${S.bag.length > 1 ? `<div class="sp-move">${arrow(-1, '◀', '앞 칸으로')}<span>순서</span>${arrow(1, '▶', '뒤 칸으로')}</div>` : ''}</div>`;
     }
     function drawPanel() {
       if (!S.panel) return; if (S.view === 'bag') { drawBag(); return; } const cv = $('stage-map-canvas'), r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.max(200, Math.round(r.width * dpr)); cv.height = Math.max(200, Math.round(r.height * dpr));
@@ -239,17 +245,42 @@
       drawMap(g, w, h, { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, scale: Math.min(7, w / (x1 - x0 + 14), (h - 90) / (z1 - z0 + 6)), full: true });
     }
     function drawBag() {
+      if (drag && drag.on) return; // 끄는 동안 다시 그리면 잡은 카드가 사라진다
       $('sp-stats').innerHTML = [['레벨', `LV.${S.level}`], ['경험치', `${S.xp} / ${LEVEL.need(S.level)}`], ['체력', `${Math.ceil(fps.hp)} / ${fps.maxHp}`], ['치명타 확률', pct(fps.critChance)], ['치명타 피해', `×${fps.critMult.toFixed(2)}`], ['처치', `${fps.kills}`]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
-      stow(); $('sp-bag-title').textContent = `가방 ${S.bag.length}/${STAGE.bag}`; $('sp-bag').innerHTML = Array.from({ length: STAGE.bag }, (_, i) => gunHtml(S.bag[i], i)).join('') + `<button type="button" class="sp-gun${fps.meleeOut ? ' on' : ''}" data-slot="${STAGE.bag}" style="--gc:#fff"><i>${STAGE.bag + 1}</i><h4>전술 나이프</h4><p>근접 무기 · 피해 125</p><ul><li>🔪 가까운 적을 한꺼번에 벱니다. 가방 칸을 차지하지 않습니다</li></ul></button>`;
+      stow(); $('sp-bag-title').textContent = `가방 ${S.bag.length}/${STAGE.bag}`; $('sp-bag-hint').textContent = S.bag.length < 2 ? '' : window.ApexTouch.on() ? '◀ ▶ 로 순서를 바꿉니다' : '카드를 끌거나 ◀ ▶ 로 순서를 바꿉니다 · 숫자 키와 휠도 이 순서를 따릅니다'; $('sp-bag').innerHTML = Array.from({ length: STAGE.bag }, (_, i) => gunHtml(S.bag[i], i)).join('') + `<button type="button" class="sp-gun${fps.meleeOut ? ' on' : ''}" data-slot="${STAGE.bag}" style="--gc:#fff"><i>${STAGE.bag + 1}</i><h4>전술 나이프</h4><p>근접 무기 · 피해 125</p><ul><li>🔪 가까운 적을 한꺼번에 벱니다. 가방 칸을 차지하지 않습니다</li></ul></button>`;
     }
     function openPanel(view = 'map') { if (!S.active || S.over || !fps.active || fps.deathCineTimer > 0) return; S.panel = true; S.view = view; const e = $('stage-panel'); e.classList.add('open'); e.dataset.view = view; e.querySelectorAll('[data-view-btn]').forEach(b => b.classList.toggle('on', b.dataset.viewBtn === view)); drawPanel(); }
-    function closePanel() { S.panel = false; const e = $('stage-panel'); if (e) e.classList.remove('open'); }
-    const bagEl = $('sp-bag'); if (bagEl) bagEl.addEventListener('click', ev => { const b = ev.target.closest('[data-slot]'); if (!b) return; const i = Number(b.dataset.slot); if (i === STAGE.bag) { ctx.drawKnife(); drawPanel(); } else select(i); });
+    function closePanel() { S.panel = false; endDrag(); const e = $('stage-panel'); if (e) e.classList.remove('open'); }
+    // 마우스로 총 카드를 끌어 순서를 바꾼다. 터치는 목록 스크롤과 겹치므로 ◀ ▶ 버튼만 쓴다
+    let drag = null;
+    const dropAt = ev => { const e = document.elementFromPoint(ev.clientX, ev.clientY), c = e && e.closest('#sp-bag > *'); if (!c) return -1; const i = [...c.parentNode.children].indexOf(c); return i < STAGE.bag ? Math.min(i, S.bag.length - 1) : -1; };
+    const markDrop = i => document.querySelectorAll('#sp-bag > *').forEach((c, k) => c.classList.toggle('drop', k === i && k !== drag.from));
+    function endDrag(ev) {
+      if (!drag) return; const d = drag, to = d.on && ev && S.panel ? dropAt(ev) : -1; drag = null; if (!d.on) return;
+      if (to < 0 || !move(d.from, to)) drawPanel();
+    }
+    window.addEventListener('pointermove', ev => {
+      if (!drag || ev.pointerId !== drag.id) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+      if (!S.panel || !(ev.buttons & 1)) { endDrag(); return; } if (!drag.on && Math.hypot(dx, dy) < 8) return;
+      if (!drag.on) { drag.el = document.querySelector(`#sp-bag [data-drag="${drag.from}"]`); if (!drag.el) { drag = null; return; } drag.on = true; drag.el.classList.add('dragging'); }
+      drag.el.style.transform = `translate(${dx}px, ${dy}px)`; markDrop(dropAt(ev));
+    });
+    window.addEventListener('pointerup', ev => { if (drag && ev.pointerId === drag.id) endDrag(ev); });
+    window.addEventListener('pointercancel', () => endDrag());
+    const bagEl = $('sp-bag'); if (bagEl) bagEl.addEventListener('pointerdown', ev => {
+      const c = ev.target.closest('.sp-slot'); if (!c || ev.button !== 0 || ev.pointerType === 'touch' || S.bag.length < 2 || ev.target.closest('[data-move]')) return;
+      drag = { id: ev.pointerId, from: Number(c.dataset.drag), x: ev.clientX, y: ev.clientY, on: false, el: null };
+    });
+    if (bagEl) bagEl.addEventListener('click', ev => {
+      const m = ev.target.closest('[data-move]'); if (!m) return; const d = Number(m.dataset.move), to = Number(m.closest('.sp-slot').dataset.drag) + d; if (!move(to - d, to)) return;
+      const same = bagEl.querySelector(`[data-drag="${to}"] [data-move="${d}"]`), other = bagEl.querySelector(`[data-drag="${to}"] [data-move="${-d}"]`); (same && !same.disabled ? same : other).focus(); // 키보드로 이어서 누를 수 있게
+    });
+    if (bagEl) bagEl.addEventListener('click', ev => { const b = ev.target.closest('[data-slot]'); if (!b) return; const i = Number(b.dataset.slot); if (i === STAGE.bag) { ctx.drawKnife(); drawPanel(); } else select(i); });
     document.querySelectorAll('#stage-panel [data-view-btn]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.viewBtn)));
     window.addEventListener('resize', () => { if (S.panel) drawPanel(); });
 
     const metrics = () => ({ isStage: S.active, stageNo: STAGE.no, stageName: STAGE.name, bossName: STAGE.boss.name, level: S.level, guns: S.gunsFound, crits: S.crits, clearedRooms: S.active ? arena().getRooms().filter(r => S.seen.has(r.id)).length : 0, totalRooms: S.active ? arena().getRooms().length : 0, bossSeen: !!S.boss });
-    return { S, items, summon, gunPower, guard, hurtMul, regenMul, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, bossAlive: () => !!S.boss && !S.over, decorate, partNames, take, select, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
+    return { S, items, summon, gunPower, guard, hurtMul, regenMul, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, bossAlive: () => !!S.boss && !S.over, decorate, partNames, take, select, move, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
   }
   window.ApexStageRun = { createStageRun, FOES, LEVEL };
 })();

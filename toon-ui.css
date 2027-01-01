@@ -267,6 +267,17 @@ body.in-game.stage-mode #fps-killfeed { top: 20px; }
 #sp-bag { display: flex; flex-direction: column; gap: 14px; }
 .sp-gun { position: relative; display: block; width: 100%; padding: 12px 14px; text-align: left; font-family: inherit; color: var(--ink); background: var(--toon-paper); border: 4px solid var(--ink); border-top: 11px solid var(--gc, #8b8478); border-radius: 4px; }
 button.sp-gun { cursor: pointer; }
+/* 총 카드와 그 아래 순서 버튼. 마우스로 카드를 끌어도 순서가 바뀐다 */
+#sp-bag-hint { margin: -8px 0 0; font-size: 13px; opacity: 0.8; }
+#sp-bag-hint:empty { display: none; }
+.sp-slot { display: flex; flex-direction: column; gap: 6px; }
+.sp-slot .sp-gun { flex: 1; }
+.sp-move { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.sp-move button { min-width: 52px; min-height: 40px; font-size: 16px; color: var(--toon-paper); background: #2a2521; border: 3px solid var(--ink); border-radius: 4px; cursor: pointer; }
+.sp-move button:hover:not(:disabled), .sp-move button:focus-visible { background: var(--toon-yellow); color: var(--ink); }
+.sp-move button:disabled { opacity: 0.3; cursor: default; }
+.sp-slot.dragging { position: relative; z-index: 2; opacity: 0.85; pointer-events: none; }
+.sp-slot.drop { outline: 4px dashed var(--toon-yellow); outline-offset: 4px; }
 .sp-gun.on { outline: 4px solid var(--toon-yellow); }
 .sp-gun.empty { opacity: 0.6; }
 .sp-gun > i { position: absolute; right: 12px; top: 8px; font: 400 26px/1 var(--toon-font); opacity: 0.45; }
