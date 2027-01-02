@@ -28,10 +28,11 @@
   const NEED = [3, 5, 8, 12], MAX_LV = 5;
   const H = Math.PI / 2, STEEL = 0x59626e, DARK = 0x23272e, OLIVE = 0x6a7440, BRASS = 0xd9a63a, YEL = 0xffc020;
 
-  function hands(b, colors, z = 0.2) { // 손잡이를 쥔 두 손
-    [-1, 1].forEach(s => {
-      b.tube([0.12 * s, -0.12, z + 0.30], 0.058, 0.047, 0.36, colors.sleeve, 10, [0.5, -0.12 * s, 0]); b.tube([0.12 * s, -0.035, z + 0.14], 0.052, 0.050, 0.05, colors.trim, 10, [0.5, 0, 0]);
-      b.box([0.105 * s, 0.015, z + 0.055], [0.075, 0.10, 0.085], colors.glove, [0.2, 0, 0]); [0, 1, 2, 3].forEach(i => b.box([0.098 * s, 0.052 - i * 0.026, z - 0.005], [0.082, 0.021, 0.04], colors.glove)); b.box([0.066 * s, 0.045, z + 0.03], [0.026, 0.03, 0.06], colors.glove, [0.3, 0, 0]);
+  function hands(b, colors, z = 0.2) { // 세로 손잡이를 양쪽 바깥에서 감아쥔 두 손. 손 도형은 손에 드는 총과 같다(hands-hd.js)
+    const { shape, arm, flip } = window.ApexHands, A = arm(), D = colors.dress || 'plate', Q = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), C = { glove: colors.glove, trim: colors.trim, sleeve: colors.sleeve, plate: colors.plate || 0xaab4c2, wrap: colors.trim };
+    [1, -1].forEach(s => {
+      const h = shape({ a: 0.021, b: 0.021, n: 2, th0: -0.20, thumb: 'up', wrist: [0.10, -0.24, 1] }), at = [0.105 * s, 0.012, z + 0.02]; Q.setFromUnitVectors(Z, new THREE.Vector3(0.42, -0.62, 1).normalize());
+      const add = (g, k) => b.geo(s < 0 ? flip(g) : g, C[k], at); ['glove', D].forEach(k => add(h[k], k)); ['sleeve', 'trim', D].forEach(k => { const g = A[k].clone(); if (k === 'sleeve') g.scale(1, 1, 1.7); add(g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(Q)).translate(h.wrist.x, h.wrist.y, h.wrist.z), k); });
     });
   }
   function grips(b, z = 0.2) { [-1, 1].forEach(s => b.tube([0.105 * s, 0.01, z + 0.02], 0.021, 0.021, 0.19, 0x2b2320, 8, [H, 0, 0])); b.box([0, 0.105, z + 0.01], [0.27, 0.025, 0.04], STEEL); b.box([0, -0.09, z + 0.01], [0.27, 0.025, 0.04], STEEL); b.box([0, 0.02, z - 0.02], [0.05, 0.06, 0.05], 0xc22a1e); }

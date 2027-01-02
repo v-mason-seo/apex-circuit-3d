@@ -211,6 +211,7 @@
       glove:     new THREE.MeshStandardMaterial({ map: gripSuite.map, bumpMap: gripSuite.bumpMap, bumpScale: 0.004, color: 0x2a2f38, metalness: 0.06, roughness: 0.82 }),
       sleeve:    new THREE.MeshStandardMaterial({ map: oliveSuite.map, bumpMap: oliveSuite.bumpMap, bumpScale: 0.004, metalness: 0.22, roughness: 0.54 }),
       gloveTrim: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.28, roughness: 0.52 }),
+      plate:     new THREE.MeshStandardMaterial({ color: 0xaab4c2, metalness: 0.30, roughness: 0.45 }),
       tritium:   new THREE.MeshBasicMaterial({ color: 0x4ade80 }),
       redDot:    new THREE.MeshBasicMaterial({ color: 0xff2b2b }),
       laserGrn:  new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 3.6 })
@@ -406,31 +407,8 @@
       }
     }
 
-    // Sculpted Articulated Tactical Gloved Hand (Tapered Forearm, Velcro Wrist Cuff, Contoured Palm, Carbon Knuckles, Thumb & 4 Gripping Fingers!)
-    function addTacticalHand(parent, x, y, z, side = 1, rotX = 0.2) {
-      const h = new THREE.Group();
-      h.position.set(x, y, z);
-      h.rotation.set(rotX, side * 0.16, 0);
-      // Tapered tactical jacket forearm sleeve
-      addCyl(h, 0.032, 0.044, 0.24, 12, MAT.sleeve, side * 0.015, -0.042, 0.155, Math.PI / 2 - 0.24, side * 0.12, 0);
-      // Rounded wrist cuff + tactical watch/strap
-      addCyl(h, 0.031, 0.033, 0.034, 12, MAT.gloveTrim, side * 0.004, -0.014, 0.052, Math.PI / 2 - 0.16, 0, 0);
-      // Contoured palm + carbon knuckle shell
-      const palm = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 10), MAT.glove);
-      palm.scale.set(0.92, 0.72, 1.15);
-      h.add(palm);
-      addBox(h, 0.056, 0.012, 0.022, MAT.carbon, 0, 0.023, -0.016);
-      // 4 Curved articulated gloved fingers wrapping the grip/forend!
-      for (let f = 0; f < 4; f++) {
-        const fx = -0.021 + f * 0.014;
-        addCyl(h, 0.0072, 0.0080, 0.034, 7, MAT.glove, fx, 0.009, -0.034, Math.PI / 2 + 0.45, 0, 0);
-        addCyl(h, 0.0064, 0.0072, 0.028, 7, MAT.gloveTrim, fx, -0.012, -0.042, 0.35, 0, 0);
-      }
-      // Articulated opposing thumb
-      addCyl(h, 0.0082, 0.0092, 0.040, 7, MAT.glove, -side * 0.030, 0.014, -0.012, Math.PI / 2 - 0.35, -side * 0.55, 0);
-      parent.add(h);
-      return h;
-    }
+    // 손과 팔은 hands-hd.js, 총 16종의 모델은 guns-hd.js 에 있다
+    const hands = window.ApexHands.createHands(MAT), guns = window.ApexGuns.createGuns(MAT, hands);
 
     function addExtrudedProfile(parent, pts, thickness, mat, bevel = 0.0028, xOff = 0) {
       const shape = new THREE.Shape();
@@ -454,378 +432,22 @@
     }
 
     /* -----------------------------------------------------------------------
-       4. AAA SCULPTED 3D BUILDERS FOR THE 5 SIGNATURE WEAPONS (WITH/WITHOUT HANDS)
+       4. 총 모델에 부착물과 총구 화염을 단다
        ----------------------------------------------------------------------- */
     function buildWeaponModel(meta, includeHands = true) {
-      const root = new THREE.Group();
-      const defaultOptic = new THREE.Group();
-      root.add(defaultOptic);
-      const anim = {
-        slide: null,
-        bolt: null,
-        pump: null,
-        magPivot: null,
-        warhead: null,
-        leftHand: null
-      };
-      let muzzlePos = new THREE.Vector3(0, 0.05, -0.55);
-      let ejectPos = new THREE.Vector3(0.035, 0.05, -0.04);
-
-      if (meta.id === 0) {
-        // =====================================================================
-        // 01: BERETTA M9A3 TACTICAL 9MM (Two-Tone FDE Frame + Open-Top Matte Slide + Match Barrel + X300 Light)
-        // =====================================================================
-        // Beveled Ergonomic Lower Frame + Beavertail + Dust Cover Rail
-        addExtrudedProfile(root, [
-          [-0.145, 0.004], [-0.145, 0.032], [0.088, 0.032], [0.098, 0.022],
-          [0.072, 0.004], [0.064, -0.006], [0.012, -0.004], [-0.048, -0.002],
-          [-0.062, 0.002], [-0.138, 0.002]
-        ], 0.030, MAT.tan, 0.0025);
-
-        // Ergonomic Angled Pistol Grip + Flared Magwell
-        addExtrudedProfile(root, [
-          [0.006, 0.002], [0.066, 0.006], [0.086, -0.106], [0.082, -0.114],
-          [0.022, -0.106], [0.012, -0.022]
-        ], 0.029, MAT.tan, 0.003);
-        // Checkered Black G10 Side Grip Panels (Left & Right)
-        [-0.0165, 0.0165].forEach(gx => {
-          addExtrudedProfile(root, [
-            [0.016, -0.010], [0.060, -0.008], [0.076, -0.094], [0.030, -0.090]
-          ], 0.004, MAT.gripRub, 0.001, gx);
-        });
-        // Contoured Trigger Guard + Curved Chrome Trigger
-        addBox(root, 0.011, 0.005, 0.058, MAT.tan, 0, -0.029, -0.018);
-        addBox(root, 0.011, 0.032, 0.006, MAT.tan, 0, -0.013, -0.045, 0.14, 0, 0);
-        addBox(root, 0.005, 0.020, 0.007, MAT.chrome, 0, -0.010, -0.012, 0.42, 0, 0);
-        // Takedown Lever + Mag Release Button
-        addCyl(root, 0.0045, 0.0045, 0.038, 8, MAT.steelDark, 0, 0.016, -0.056, 0, 0, Math.PI / 2);
-        addCyl(root, 0.004, 0.004, 0.036, 8, MAT.steelDark, 0, -0.012, 0.012, 0, 0, Math.PI / 2);
-
-        // Removable 15-Round Magazine with Extended Tactical Baseplate
-        const magPivot = new THREE.Group();
-        magPivot.position.set(0, -0.062, 0.044);
-        addBox(magPivot, 0.023, 0.116, 0.038, MAT.steelDark, 0, 0, 0, 0.22, 0, 0);
-        addBox(magPivot, 0.033, 0.016, 0.048, MAT.gunmetal, 0, -0.060, 0.015, 0.22, 0, 0);
-        addCyl(magPivot, 0.0042, 0.0042, 0.022, 8, MAT.brass, 0, 0.058, -0.012); // Top 9mm round!
-        root.add(magPivot);
-        anim.magPivot = magPivot;
-
-        // Beveled Matte-Black Open-Top Beretta Slide + Cocking Serrations + Ambi Safety + Spur Hammer
-        const slide = new THREE.Group();
-        addExtrudedProfile(slide, [
-          [-0.156, 0.031], [-0.156, 0.056], [-0.142, 0.066], [0.068, 0.066],
-          [0.076, 0.054], [0.074, 0.031]
-        ], 0.032, MAT.gunmetal, 0.0028);
-        // Rear & Front Tactile Cocking Serrations
-        for (let k = 0; k < 7; k++) {
-          addBox(slide, 0.039, 0.024, 0.0032, MAT.steelDark, 0, 0.048, 0.010 + k * 0.008);
-        }
-        for (let k = 0; k < 4; k++) {
-          addBox(slide, 0.039, 0.018, 0.003, MAT.steelDark, 0, 0.047, -0.125 + k * 0.008);
-        }
-        // Exposed Chrome Chamber Hood + Ejection Port
-        addBox(slide, 0.024, 0.016, 0.048, MAT.chrome, 0.006, 0.055, -0.038);
-        // Ambi Slide Safety Levers + Exposed Cocked Hammer
-        addCyl(slide, 0.006, 0.006, 0.044, 8, MAT.steelDark, 0, 0.054, 0.048, 0, 0, Math.PI / 2);
-        addExtrudedProfile(slide, [
-          [0.072, 0.036], [0.092, 0.058], [0.084, 0.064], [0.068, 0.048]
-        ], 0.008, MAT.steelBrsh, 0.001);
-        // Rear Tritium U-Notch Sight + Glowing Front Tritium Blade (Aligned at exact y = 0.076!)
-        const slideOptic = new THREE.Group();
-        addOptic(slideOptic, 'tritium', 0.066, -0.006);
-        slide.add(slideOptic);
-        anim.slideOptic = slideOptic;
-        addBox(slide, 0.0045, 0.011, 0.014, MAT.steelDark, 0, 0.072, -0.142);
-        addBox(slide, 0.0040, 0.0040, 0.0040, MAT.tritium, 0, 0.076, -0.136);
-        root.add(slide);
-        anim.slide = slide;
-
-        // Match-Grade Polished Stainless Threaded Barrel + Thread Protector Cap
-        addCyl(root, 0.0105, 0.0105, 0.14, 16, MAT.chrome, 0, 0.047, -0.125);
-        addCyl(root, 0.0118, 0.0118, 0.022, 14, MAT.steelDark, 0, 0.047, -0.186);
-        addCyl(root, 0.0065, 0.0065, 0.006, 12, MAT.gripRub, 0, 0.047, -0.196); // Bore hole!
-
-        // Underbarrel SureFire X300 Weapon Light + Green Laser Emitter
-        addBox(root, 0.026, 0.016, 0.068, MAT.steelDark, 0, -0.004, -0.105);
-        addCyl(root, 0.012, 0.011, 0.034, 14, MAT.gunmetal, 0, -0.006, -0.146);
-        addCyl(root, 0.0095, 0.0095, 0.004, 12, MAT.lensBlue, 0, -0.006, -0.163);
-        addCyl(root, 0.0038, 0.0038, 0.012, 8, MAT.laserGrn, 0.012, 0.004, -0.138);
-
-        if (includeHands) {
-          addTacticalHand(root, 0, -0.074, 0.050, 1, 0.25);
-          anim.leftHand = addTacticalHand(root, -0.032, -0.082, 0.042, -1, 0.22);
-        }
-        muzzlePos.set(0, 0.047, -0.21);
-        ejectPos.set(0.032, 0.055, -0.038);
-
-      } else if (meta.id === 1) {
-        // =====================================================================
-        // 02: M4A1 SOPMOD II (Beveled AR-15 Receiver + M-LOK Rail + Curved PMAG + EOTech + PEQ-15 + Crane Stock)
-        // =====================================================================
-        // Sculpted Upper & Lower Receiver with Magwell Flare
-        addExtrudedProfile(root, [
-          [-0.215, 0.012], [-0.215, 0.076], [0.095, 0.076], [0.102, 0.062],
-          [0.096, 0.006], [0.056, -0.018], [-0.056, -0.018], [-0.085, -0.036],
-          [-0.188, -0.036], [-0.205, 0.004]
-        ], 0.046, MAT.gunmetal, 0.003);
-        // Brass Deflector + Forward Assist + Charging Handle
-        addBox(root, 0.018, 0.022, 0.024, MAT.steelDark, 0.030, 0.056, 0.018, 0, 0.35, 0);
-        addCyl(root, 0.007, 0.008, 0.034, 10, MAT.steelDark, 0.029, 0.044, 0.048, Math.PI / 2, 0.35, 0);
-        addBox(root, 0.042, 0.012, 0.020, MAT.steelDark, 0, 0.068, 0.104);
-        // Trigger Guard + Curved Trigger + Selector Switch
-        addBox(root, 0.012, 0.005, 0.062, MAT.steelDark, 0, -0.044, -0.012);
-        addBox(root, 0.005, 0.022, 0.007, MAT.chrome, 0, -0.028, -0.008, 0.32, 0, 0);
-        addCyl(root, 0.006, 0.006, 0.058, 8, MAT.steelBrsh, 0, 0.002, 0.038, 0, 0, Math.PI / 2);
-
-        // Ergonomic Magpul Pistol Grip
-        addExtrudedProfile(root, [
-          [0.024, -0.010], [0.076, -0.006], [0.106, -0.118], [0.060, -0.126], [0.032, -0.032]
-        ], 0.030, MAT.gripRub, 0.003);
-
-        // Buffer Tube + SOPMOD Crane Collapsible Stock + Rubber Buttpad
-        addCyl(root, 0.018, 0.018, 0.24, 14, MAT.steelDark, 0, 0.046, 0.215);
-        addExtrudedProfile(root, [
-          [0.145, 0.064], [0.345, 0.064], [0.352, -0.062], [0.312, -0.064], [0.165, 0.016]
-        ], 0.042, MAT.polymer, 0.0035);
-        addBox(root, 0.044, 0.128, 0.014, MAT.gripRub, 0, 0.001, 0.355);
-
-        // Free-Float M-LOK Tactical Handguard w/ Ventilation Slots + Angled Foregrip (AFG)
-        addExtrudedProfile(root, [
-          [-0.525, 0.012], [-0.525, 0.074], [-0.216, 0.074], [-0.216, 0.012]
-        ], 0.048, MAT.carbon, 0.003);
-        for (let v = 0; v < 5; v++) {
-          addBox(root, 0.056, 0.010, 0.034, MAT.steelDark, 0, 0.044, -0.26 - v * 0.054);
-          addBox(root, 0.056, 0.008, 0.028, MAT.gunmetal, 0, 0.024, -0.26 - v * 0.054);
-        }
-        // Angled Tactical Foregrip under handguard
-        addExtrudedProfile(root, [
-          [-0.42, 0.010], [-0.30, 0.010], [-0.315, -0.034], [-0.385, -0.026]
-        ], 0.032, MAT.tan, 0.0025);
-
-        // Full-Length Top Picatinny Rail + Low-Profile PEQ-15 Laser Module + SureFire Flashlight (Zero sightline obstruction!)
-        addPicatinnyRail(root, 0, 0.079, -0.51, 0.09);
-        addBox(root, 0.044, 0.016, 0.074, MAT.tan, 0.006, 0.088, -0.43);
-        addCyl(root, 0.0045, 0.0045, 0.014, 10, MAT.laserGrn, 0.018, 0.088, -0.472);
-        addCyl(root, 0.0045, 0.0045, 0.014, 10, MAT.steelDark, -0.008, 0.088, -0.472);
-        addCyl(root, 0.013, 0.012, 0.095, 12, MAT.steelDark, 0.036, 0.044, -0.45);
-        addCyl(root, 0.010, 0.010, 0.004, 12, MAT.lensBlue, 0.036, 0.044, -0.498);
-
-        // Chrome Bolt Carrier Group inside Ejection Port
-        anim.bolt = addBox(root, 0.014, 0.020, 0.074, MAT.chrome, 0.024, 0.048, -0.055);
-        anim.slide = anim.bolt;
-
-        // Curved 30-Round Tan PMAG Magazine with Ribbing & Brass Window!
-        const magPivot = new THREE.Group();
-        magPivot.position.set(0, -0.068, -0.145);
-        addExtrudedProfile(magPivot, [
-          [-0.032, 0.042], [0.032, 0.042], [0.024, -0.048], [0.002, -0.125],
-          [-0.058, -0.112], [-0.038, -0.042]
-        ], 0.028, MAT.tan, 0.002);
-        addBox(magPivot, 0.031, 0.054, 0.016, MAT.brass, 0, -0.036, -0.018, -0.14, 0, 0);
-        addBox(magPivot, 0.034, 0.012, 0.066, MAT.steelDark, 0, -0.122, -0.028, -0.22, 0, 0);
-        root.add(magPivot);
-        anim.magPivot = magPivot;
-
-        // Heavy Carbine Barrel + Low-Profile Gas Block + Ported Tactical Compensator
-        addCyl(root, 0.013, 0.015, 0.28, 16, MAT.steelDark, 0, 0.045, -0.62);
-        addBox(root, 0.020, 0.034, 0.028, MAT.steelDark, 0, 0.052, -0.57);
-        addCyl(root, 0.017, 0.016, 0.068, 14, MAT.gunmetal, 0, 0.045, -0.775);
-        for (let g = 0; g < 3; g++) addBox(root, 0.038, 0.008, 0.009, MAT.gripRub, 0, 0.045, -0.755 - g * 0.016);
-
-        // EOTech EXPS3 Holographic Sight (auto-hidden if reddot or acog4x is mounted!)
-        addOptic(defaultOptic, 'holo', 0.083, -0.05);
-        if (includeHands) {
-          addTacticalHand(root, 0, -0.078, 0.065, 1, 0.24);
-          anim.leftHand = addTacticalHand(root, -0.032, -0.022, -0.35, -1, 0.12);
-        }
-        muzzlePos.set(0, 0.045, -0.82);
-        ejectPos.set(0.038, 0.050, -0.055);
-
-      } else if (meta.id === 2) {
-        // =====================================================================
-        // 03: M870 TACTICAL BREACHER PUMP (Rounded Steel Receiver + Heat Shield + 6-Shell Side Saddle + Breacher Choke)
-        // =====================================================================
-        // Rounded-Top Sculpted Steel Receiver
-        addExtrudedProfile(root, [
-          [-0.21, 0.000], [-0.21, 0.068], [-0.19, 0.078], [0.095, 0.078],
-          [0.125, 0.058], [0.118, -0.002]
-        ], 0.048, MAT.steelDark, 0.004);
-        // Chrome Bolt Visible in Ejection Port + Trigger Guard
-        addBox(root, 0.014, 0.022, 0.076, MAT.chrome, 0.025, 0.044, -0.065);
-        addBox(root, 0.012, 0.005, 0.056, MAT.steelDark, 0, -0.030, 0.020);
-        addBox(root, 0.005, 0.022, 0.007, MAT.chrome, 0, -0.014, 0.025, 0.30, 0, 0);
-
-        // Contoured Walnut Monte Carlo Stock + Rubber Recoil Pad
-        addExtrudedProfile(root, [
-          [0.105, 0.052], [0.155, 0.044], [0.365, 0.042], [0.375, -0.082],
-          [0.165, -0.044], [0.075, -0.092], [0.044, -0.088], [0.082, -0.002]
-        ], 0.040, MAT.walnut, 0.0045);
-        addBox(root, 0.042, 0.126, 0.018, MAT.gripRub, 0, -0.020, 0.376);
-
-        // Heavy 18.5" Barrel + Ventilated Steel Heat Shield + Magazine Tube + Clamp + Toothed Breacher Choke
-        addCyl(root, 0.018, 0.020, 0.52, 18, MAT.steelDark, 0, 0.056, -0.46);
-        addCyl(root, 0.0225, 0.0225, 0.34, 16, MAT.gunmetal, 0, 0.059, -0.39); // Heat shield shroud
-        for (let h = 0; h < 7; h++) addBox(root, 0.048, 0.007, 0.014, MAT.gripRub, 0, 0.066, -0.25 - h * 0.042);
-        addCyl(root, 0.0155, 0.0155, 0.48, 16, MAT.gunmetal, 0, 0.017, -0.44); // Under-barrel mag tube
-        addBox(root, 0.036, 0.058, 0.024, MAT.steelDark, 0, 0.036, -0.60);     // Barrel-to-tube tactical clamp
-        // Aggressive Breacher Standoff Muzzle Choke
-        addCyl(root, 0.022, 0.019, 0.056, 12, MAT.steelBrsh, 0, 0.056, -0.735);
-        for (let g = 0; g < 3; g++) addBox(root, 0.046, 0.008, 0.008, MAT.gripRub, 0, 0.056, -0.72 - g * 0.014);
-
-        // 6-Shell Tactical Side-Saddle Carrier (Red 12ga Hulls + Brass Bases!)
-        addBox(root, 0.010, 0.032, 0.175, MAT.steelDark, -0.031, 0.034, -0.065);
-        for (let s = 0; s < 6; s++) {
-          const sz = -0.135 + s * 0.028;
-          addCyl(root, 0.0082, 0.0082, 0.052, 10, MAT.shellRed, -0.038, 0.036, sz, 0, 0, 0);
-          addCyl(root, 0.0088, 0.0088, 0.014, 10, MAT.brass,    -0.038, 0.064, sz, 0, 0, 0);
-        }
-
-        // Ribbed Tactical Pump Forend
-        const pump = new THREE.Group();
-        pump.position.set(0, 0.016, -0.36);
-        addCyl(pump, 0.029, 0.028, 0.22, 14, MAT.walnut, 0, 0, 0);
-        for (let r = 0; r < 6; r++) addCyl(pump, 0.0305, 0.0305, 0.008, 14, MAT.gripRub, 0, 0, -0.08 + r * 0.032);
-        if (includeHands) anim.leftHand = addTacticalHand(pump, -0.028, -0.036, 0.01, -1, 0.12);
-        root.add(pump);
-        anim.pump = pump;
-
-        // Top Picatinny Rail + Ghost-Ring Tritium Sights (Aligned at exact y = 0.095!)
-        addPicatinnyRail(root, 0, 0.081, -0.18, 0.08);
-        addOptic(defaultOptic, 'tritium', 0.085, -0.04);
-        addBox(root, 0.006, 0.016, 0.016, MAT.steelDark, 0, 0.086, -0.68);
-        addBox(root, 0.0045, 0.0045, 0.0045, MAT.tritium, 0, 0.095, -0.675);
-        if (includeHands) addTacticalHand(root, 0, -0.072, 0.062, 1, 0.24);
-        muzzlePos.set(0, 0.056, -0.77);
-        ejectPos.set(0.038, 0.048, -0.065);
-
-      } else if (meta.id === 3) {
-        // =====================================================================
-        // 04: BARRETT M82A1 .50 BMG (Chamfered Steel Chassis + Fluted Barrel + Arrowhead Tank Brake + Nightforce Scope)
-        // =====================================================================
-        // Heavy Chamfered Upper/Lower Steel Chassis + Carry Handle
-        addExtrudedProfile(root, [
-          [-0.34, 0.000], [-0.34, 0.082], [-0.32, 0.092], [0.16, 0.092],
-          [0.18, 0.076], [0.18, -0.008], [0.06, -0.018], [-0.26, -0.018], [-0.33, 0.000]
-        ], 0.060, MAT.steelDark, 0.0035);
-        // Side Ventilation Cooling Slots + Bolt Handle
-        for (let v = 0; v < 5; v++) addBox(root, 0.068, 0.012, 0.036, MAT.gunmetal, 0, 0.056, -0.28 + v * 0.056);
-        addBox(root, 0.022, 0.022, 0.095, MAT.chrome, 0.031, 0.052, -0.05);
-        anim.bolt = addCyl(root, 0.0095, 0.0095, 0.072, 12, MAT.chrome, 0.056, 0.052, 0.01, 0, 0, Math.PI / 2);
-
-        // Heavy Padded Buttstock + Cheek Riser + Monopod
-        addExtrudedProfile(root, [
-          [0.175, 0.084], [0.42, 0.084], [0.43, -0.058], [0.36, -0.058], [0.175, -0.008]
-        ], 0.052, MAT.tan, 0.0035);
-        addBox(root, 0.056, 0.146, 0.022, MAT.gripRub, 0, 0.013, 0.432);
-        addCyl(root, 0.010, 0.010, 0.075, 10, MAT.steelDark, 0, -0.072, 0.36, 0, 0, 0);
-
-        // Ergonomic Grip + Trigger Guard
-        addExtrudedProfile(root, [
-          [0.024, -0.014], [0.074, -0.010], [0.104, -0.122], [0.056, -0.128], [0.032, -0.036]
-        ], 0.032, MAT.gripRub, 0.003);
-        addBox(root, 0.014, 0.006, 0.062, MAT.steelDark, 0, -0.048, -0.014);
-
-        // Massive 10-Round .50 BMG Steel Box Magazine with Ribbing!
-        const magPivot = new THREE.Group();
-        magPivot.position.set(0, -0.084, -0.17);
-        addExtrudedProfile(magPivot, [
-          [-0.062, 0.072], [0.062, 0.072], [0.056, -0.082], [-0.068, -0.074]
-        ], 0.038, MAT.steelDark, 0.0025);
-        for (let r = 0; r < 3; r++) addBox(magPivot, 0.045, 0.128, 0.010, MAT.gunmetal, 0, -0.005, -0.036 + r * 0.036);
-        addCyl(magPivot, 0.007, 0.007, 0.095, 8, MAT.brass, 0, 0.074, 0); // Massive .50 BMG cartridge!
-        root.add(magPivot);
-        anim.magPivot = magPivot;
-
-        // Heavy Fluted Match Barrel + Folded Tactical Bipod
-        addCyl(root, 0.020, 0.026, 0.66, 18, MAT.steelDark, 0, 0.052, -0.66);
-        for (let fl = 0; fl < 6; fl++) {
-          const fa = (fl / 6) * Math.PI * 2;
-          addCyl(root, 0.004, 0.004, 0.50, 6, MAT.gunmetal, Math.cos(fa) * 0.022, 0.052 + Math.sin(fa) * 0.022, -0.64);
-        }
-        // Folded Bipod Legs w/ Rubber Feet
-        [-0.046, 0.046].forEach(bx => {
-          addCyl(root, 0.009, 0.009, 0.28, 10, MAT.gunmetal, bx, -0.008, -0.48);
-          addCyl(root, 0.014, 0.014, 0.026, 10, MAT.gripRub, bx, -0.008, -0.62);
-        });
-
-        // Iconic Twin-Chamber Arrowhead Tank Muzzle Brake!
-        addExtrudedProfile(root, [
-          [-1.06, 0.030], [-0.95, 0.024], [-0.95, 0.080], [-1.06, 0.074]
-        ], 0.076, MAT.steelDark, 0.003);
-        addBox(root, 0.092, 0.016, 0.024, MAT.steelBrsh, 0, 0.052, -0.98);
-        addBox(root, 0.092, 0.016, 0.024, MAT.steelBrsh, 0, 0.052, -1.03);
-
-        // Full-Length Top Rail + Nightforce 8x Sniper Scope (auto-hidden if reddot or acog4x is mounted!)
-        addPicatinnyRail(root, 0, 0.094, -0.32, 0.14);
-        addOptic(defaultOptic, 'sniper', 0.098, -0.06);
-        if (includeHands) {
-          addTacticalHand(root, 0, -0.080, 0.062, 1, 0.24);
-          anim.leftHand = addTacticalHand(root, -0.036, -0.022, -0.34, -1, 0.10);
-        }
-        muzzlePos.set(0, 0.052, -1.09);
-        ejectPos.set(0.046, 0.056, -0.04);
-
-      } else if (meta.build) {
-        const made = window.ApexArsenal.build(meta, { root, anim, MAT, addBox, addCyl, addExtrudedProfile, addTacticalHand, hands: includeHands });
-        muzzlePos.set(...made.muzzle); if (made.eject) ejectPos.set(...made.eject);
-      } else {
-        // =====================================================================
-        // 05: RPG-7V2 TACTICAL LAUNCHER (Flared Venturi + Heat-Shield Bands + PGO-7 Scope + Sculpted PG-7V Warhead)
-        // =====================================================================
-        // Main Launch Tube + Flared Venturi Rear Exhaust Cone + Expansion Chamber
-        addCyl(root, 0.044, 0.044, 0.88, 22, MAT.steelDark, 0, 0.046, -0.14);
-        addCyl(root, 0.056, 0.045, 0.14, 20, MAT.gunmetal, 0, 0.046, -0.02);
-        addCyl(root, 0.072, 0.044, 0.15, 20, MAT.gunmetal, 0, 0.046, 0.34); // Flared Venturi exhaust!
-        // Walnut Heat-Shield Wrap + 3 Machined Steel Retaining Clamps
-        addCyl(root, 0.054, 0.054, 0.32, 20, MAT.walnut, 0, 0.046, -0.16);
-        [-0.30, -0.16, -0.02].forEach(bz => addCyl(root, 0.057, 0.057, 0.016, 20, MAT.steelBrsh, 0, 0.046, bz));
-        // Front Muzzle Reinforcing Collar
-        addCyl(root, 0.051, 0.051, 0.038, 20, MAT.steelBrsh, 0, 0.046, -0.56);
-
-        // Dual Ergonomic Grips (Front Firing Grip w/ Trigger Guard + Rear Support Grip)
-        addExtrudedProfile(root, [
-          [-0.36, 0.004], [-0.30, 0.004], [-0.28, -0.108], [-0.33, -0.112]
-        ], 0.028, MAT.walnut, 0.003);
-        addBox(root, 0.012, 0.005, 0.052, MAT.steelDark, 0, -0.036, -0.38);
-        addExtrudedProfile(root, [
-          [-0.14, 0.004], [-0.09, 0.004], [-0.07, -0.096], [-0.12, -0.100]
-        ], 0.026, MAT.walnut, 0.003);
-
-        // Folding Ladder Iron Sight + Side-Mounted PGO-7 Optical Scope!
-        addBox(defaultOptic, 0.014, 0.068, 0.014, MAT.steelDark, 0, 0.112, -0.50);
-        addBox(defaultOptic, 0.024, 0.006, 0.008, MAT.tritium, 0, 0.128, -0.50);
-        addBox(root, 0.026, 0.036, 0.022, MAT.steelDark, -0.046, 0.082, -0.22);
-        addCyl(root, 0.018, 0.016, 0.15, 16, MAT.gunmetal, -0.056, 0.108, -0.22);
-        addCyl(root, 0.015, 0.015, 0.004, 14, MAT.lensBlue, -0.056, 0.108, -0.145);
-
-        // Sculpted PG-7V Anti-Tank Warhead (Nose Piezo Fuse + Conical Olive Body + Yellow Stencil Band + Fins!)
-        const warhead = new THREE.Group();
-        warhead.position.set(0, 0.046, -0.66);
-        addCyl(warhead, 0.016, 0.078, 0.21, 20, MAT.olive, 0, 0, -0.05);
-        addCyl(warhead, 0.079, 0.079, 0.022, 20, MAT.brass, 0, 0,  0.048); // Explosive warning band!
-        addCyl(warhead, 0.078, 0.034, 0.12, 20, MAT.olive, 0, 0,  0.11);
-        addCyl(warhead, 0.020, 0.016, 0.042, 14, MAT.steelBrsh, 0, 0, -0.17); // Piezo nose fuse!
-        addCyl(warhead, 0.010, 0.014, 0.018, 12, MAT.chrome, 0, 0, -0.198);
-        root.add(warhead);
-        anim.warhead = warhead;
-
-        if (includeHands) {
-          addTacticalHand(root, 0, -0.062, -0.11, 1, 0.2);
-          anim.leftHand = addTacticalHand(root, -0.032, -0.052, -0.34, -1, 0.1);
-        }
-        muzzlePos.set(0, 0.046, -0.88);
-      }
+      const made = guns.build(meta.id, includeHands, addOptic), { root, anim, defaultOptic } = made;
+      const muzzlePos = new THREE.Vector3(...made.muzzle), ejectPos = new THREE.Vector3(...(made.eject || [0.035, 0.05, -0.04]));
 
       // =====================================================================
       // 3D ATTACHABLE GUNSMITH PART MOUNTS (Physically Appears on Gun in 3D!)
       // =====================================================================
       const attachments3D = {};
-      if (includeHands && !meta.build) { // arsenal.js 의 총은 부착물이 성능에만 반영된다
+      if (includeHands && !meta.build) { // 5번부터의 총은 부착물이 성능에만 반영된다
         const mz = muzzlePos;
         const railY = getOpticRailY(meta.id);
         const railZ = meta.id === 0 ? -0.02 : -0.06;
-        const underY = meta.id === 0 ? -0.008 : 0.004;
-        const underZ = meta.id === 0 ? -0.11 : -0.34;
+        const [, underY, underZ] = made.under, underHost = made.underPump ? anim.pump : root; // 하부 부착물은 왼손이 받치는 자리에 단다
+        const aheadZ = underZ - (meta.id === 0 || meta.id === 4 ? 0 : made.underPump ? 0.04 : 0.10); // 앵글 그립과 양각대는 손 앞에 단다
 
         // 1) Tactical Cylindrical Suppressor (Matte Black + Baffle Grooves)
         const supGrp = new THREE.Group();
@@ -891,54 +513,43 @@
         addCyl(s16Grp, 0.011, 0.011, 0.026, 12, MAT.gold,     0.024, railY + 0.042, railZ, 0, 0, Math.PI / 2);
         s16Grp.visible = false; root.add(s16Grp); attachments3D.scope16x = s16Grp;
 
-        // 5) Tactical Vertical Foregrip
-        const vgGrp = new THREE.Group();
-        addBox(vgGrp, 0.028, 0.012, 0.042, MAT.steelDark, 0, underY, underZ);
-        addCyl(vgGrp, 0.014, 0.015, 0.105, 12, MAT.gripRub, 0, underY - 0.056, underZ, 0, 0, 0);
-        for (let r = 0; r < 4; r++) addCyl(vgGrp, 0.016, 0.016, 0.006, 12, MAT.carbon, 0, underY - 0.025 - r * 0.020, underZ, 0, 0, 0);
-        vgGrp.visible = false; root.add(vgGrp); attachments3D.vgrip = vgGrp;
+        // 5) 수직 손잡이: 소총·산탄총·저격총은 왼손이 이 손잡이를 쥔 모습으로 바뀐다
+        if (anim.vgrip) attachments3D.vgrip = anim.vgrip;
+        else {
+          const vg = new THREE.Group(); addBox(vg, 0.028, 0.012, 0.042, MAT.steelDark, 0, underY, underZ); addCyl(vg, 0.014, 0.016, 0.062, 12, MAT.gripRub, 0, underY - 0.034, underZ, 0, 0, 0);
+          vg.visible = false; root.add(vg); attachments3D.vgrip = vg;
+        }
 
         // 5B) Angled Tactical Foregrip (AFG)
         const agGrp = new THREE.Group();
-        addBox(agGrp, 0.032, 0.014, 0.115, MAT.steelDark, 0, underY - 0.004, underZ);
-        addBox(agGrp, 0.030, 0.032, 0.088, MAT.gripRub,   0, underY - 0.024, underZ + 0.006, -0.34, 0, 0);
-        agGrp.visible = false; root.add(agGrp); attachments3D.agrip = agGrp;
+        addBox(agGrp, 0.032, 0.014, 0.115, MAT.steelDark, 0, underY - 0.004, aheadZ);
+        addBox(agGrp, 0.030, 0.032, 0.088, MAT.gripRub,   0, underY - 0.024, aheadZ + 0.006, -0.34, 0, 0);
+        agGrp.visible = false; underHost.add(agGrp); attachments3D.agrip = agGrp;
 
         // 5C) Folding Tactical Bipod
         const bpGrp = new THREE.Group();
-        addBox(bpGrp, 0.042, 0.018, 0.042, MAT.steelDark, 0, underY - 0.008, underZ - 0.04);
+        addBox(bpGrp, 0.042, 0.018, 0.042, MAT.steelDark, 0, underY - 0.008, aheadZ - 0.01);
         [-0.038, 0.038].forEach(bx => {
-          addCyl(bpGrp, 0.007, 0.007, 0.18, 8, MAT.gunmetal, bx, underY - 0.022, underZ - 0.12);
-          addCyl(bpGrp, 0.011, 0.011, 0.022, 8, MAT.gripRub, bx, underY - 0.022, underZ - 0.21);
+          addCyl(bpGrp, 0.007, 0.007, 0.18, 8, MAT.gunmetal, bx, underY - 0.022, aheadZ - 0.09);
+          addCyl(bpGrp, 0.011, 0.011, 0.022, 8, MAT.gripRub, bx, underY - 0.022, aheadZ - 0.18);
         });
-        bpGrp.visible = false; root.add(bpGrp); attachments3D.bipod = bpGrp;
+        bpGrp.visible = false; underHost.add(bpGrp); attachments3D.bipod = bpGrp;
 
         // 6) Live 3D Green Tactical Laser Sight Module + Projected Laser Beam!
         const lasGrp = new THREE.Group();
-        addBox(lasGrp, 0.022, 0.022, 0.068, MAT.tan, 0.032, underY + 0.026, underZ);
-        addCyl(lasGrp, 0.005, 0.005, 0.012, 8, MAT.laserGrn, 0.032, underY + 0.026, underZ - 0.036);
+        addBox(lasGrp, 0.022, 0.022, 0.068, MAT.tan, 0.034, underY + 0.030, aheadZ);
+        addCyl(lasGrp, 0.005, 0.005, 0.012, 8, MAT.laserGrn, 0.034, underY + 0.030, aheadZ - 0.036);
         const beamGeo = new THREE.CylinderGeometry(0.0018, 0.0018, 36, 6);
         beamGeo.rotateX(Math.PI / 2);
         beamGeo.translate(0, 0, -18);
         const beamMat = new THREE.MeshBasicMaterial({ color: 0x00ff66, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false });
         const beamMesh = new THREE.Mesh(beamGeo, beamMat);
-        beamMesh.position.set(0.032, underY + 0.026, underZ - 0.04);
+        beamMesh.position.set(0.034, underY + 0.030, aheadZ - 0.04);
         lasGrp.add(beamMesh);
-        lasGrp.visible = false; root.add(lasGrp); attachments3D.laser = lasGrp;
+        lasGrp.visible = false; underHost.add(lasGrp); attachments3D.laser = lasGrp;
 
-        // 6B) Tactical Collapsible Stock & 6C) Precision Heavy Sniper Stock
-        const stockZ = meta.id === 0 ? 0.16 : 0.26;
-        const tsGrp = new THREE.Group();
-        addCyl(tsGrp, 0.014, 0.014, 0.16, 10, MAT.steelDark, 0, 0.036, stockZ);
-        addBox(tsGrp, 0.040, 0.11, 0.09, MAT.carbon, 0, 0.01, stockZ + 0.09);
-        addBox(tsGrp, 0.042, 0.115, 0.016, MAT.gripRub, 0, 0.01, stockZ + 0.14);
-        tsGrp.visible = false; root.add(tsGrp); attachments3D.tacstock = tsGrp;
-
-        const hsGrp = new THREE.Group();
-        addBox(hsGrp, 0.046, 0.125, 0.18, MAT.tan, 0, 0.012, stockZ + 0.07);
-        addBox(hsGrp, 0.036, 0.032, 0.11, MAT.gripRub, 0, 0.082, stockZ + 0.05);
-        addBox(hsGrp, 0.048, 0.132, 0.022, MAT.steelDark, 0, 0.012, stockZ + 0.165);
-        hsGrp.visible = false; root.add(hsGrp); attachments3D.heavystock = hsGrp;
+        // 6B) 개머리판 두 가지
+        Object.assign(attachments3D, guns.stocks(root, anim));
 
         // 7) Extended Magazine, 8) Quick-Draw Coupled Mag & 9) 60-Round Drum Mag!
         const magHost = anim.magPivot || root;
@@ -1049,6 +660,8 @@
       const hasCustomOptic = !!(attState && attState.optic);
       if (vm.defaultOptic) vm.defaultOptic.visible = !hasCustomOptic;
       if (vm.anim && vm.anim.slideOptic) vm.anim.slideOptic.visible = !hasCustomOptic;
+      if (vm.anim && vm.anim.stock) vm.anim.stock.visible = !(attState && attState.stock); // 바꿔 단 개머리판만 보인다
+      if (vm.anim && vm.anim.vgrip) { vm.anim.holdHand = activeIds.has('vgrip') ? vm.anim.vgrip.userData.hand : vm.anim.leftHand; vm.anim.leftHand.visible = vm.anim.holdHand === vm.anim.leftHand; }
     }
 
     const modelCache = new Map();
@@ -1063,33 +676,27 @@
       return buildWeaponModel(WEAPON_CATALOG[safeId], false).group;
     }
 
-    // 근접 무기: 앞을 향한 전술 나이프. hands 가 false 면 3인칭용으로 손을 뺀다
-    const knifeSteel = new THREE.MeshStandardMaterial({ color: 0xaebfd0, metalness: 0.25, roughness: 0.35 });
-    function createKnifeModel(hands = true) {
-      const g = new THREE.Group();
-      addExtrudedProfile(g, [[-0.045, -0.024], [-0.30, -0.024], [-0.375, 0.006], [-0.325, 0.026], [-0.045, 0.026]], 0.009, knifeSteel);
-      addBox(g, 0.004, 0.012, 0.20, MAT.steelDark, 0, 0.012, -0.17);
-      addBox(g, 0.030, 0.078, 0.016, MAT.steelDark, 0, 0, -0.036);
-      addBox(g, 0.026, 0.038, 0.125, MAT.gripRub, 0, 0, 0.034);
-      for (let i = 0; i < 4; i++) addBox(g, 0.029, 0.041, 0.008, MAT.polymer, 0, 0, -0.006 + i * 0.027);
-      addBox(g, 0.030, 0.044, 0.018, MAT.gold, 0, 0, 0.104);
-      if (hands) {
-        // 휘두를 때 소매 끝이 화면에 드러나지 않게, 소매를 손목 쪽은 그대로 두고 뒤로만 늘인다
-        const sleeve = addTacticalHand(g, 0.004, -0.018, 0.045, 1, 0.12).children[0], axis = new THREE.Vector3(0, 1, 0).applyQuaternion(sleeve.quaternion), k = 5;
-        sleeve.position.addScaledVector(axis, Math.sign(axis.z) * 0.24 * (k - 1) / 2); sleeve.scale.y *= k;
-      }
+    // 근접 무기: 쥔 주먹의 엄지 쪽으로 날이 뻗는 전술 나이프. 원점 = 손잡이 가운데, 칼끝 = +Y, 날 = -Z. hands 가 false 면 3인칭용으로 손을 뺀다
+    const knifeSteel = new THREE.MeshStandardMaterial({ color: 0xaebfd0, metalness: 0.25, roughness: 0.35 }), knifeEdge = new THREE.MeshStandardMaterial({ color: 0xe9f1f8, metalness: 0.2, roughness: 0.25 });
+    function createKnifeModel(withHand = true) {
+      const g = new THREE.Group(), k = new THREE.Group(); // k: 프로필이 (z, y) 평면에 놓이므로 그대로 쓴다
+      addExtrudedProfile(k, [[0.017, 0.062], [0.018, 0.215], [0.008, 0.262], [-0.014, 0.312], [-0.020, 0.250], [-0.019, 0.062]], 0.0075, knifeSteel, 0.0015);
+      addExtrudedProfile(k, [[-0.013, 0.082], [-0.014, 0.250], [-0.0155, 0.322], [-0.0265, 0.250], [-0.0255, 0.082]], 0.0028, knifeEdge, 0.0008);
+      addBox(k, 0.0120, 0.110, 0.005, MAT.steelDark, 0, 0.140, 0.003); for (let i = 0; i < 5; i++) addBox(k, 0.0085, 0.008, 0.007, MAT.steelDark, 0, 0.084 + i * 0.016, 0.0205, 0.5, 0, 0);
+      addExtrudedProfile(k, [[-0.038, 0.050], [-0.032, 0.062], [0.028, 0.062], [0.036, 0.050]], 0.026, MAT.steelDark, 0.003);
+      const L = (sec, mat, n) => k.add(new THREE.Mesh(window.ApexHands.loft(sec.map(([y, w, t]) => ({ p: new THREE.Vector3(0, y, 0), w, t })), new THREE.Vector3(1, 0, 0), { seg: 16, n: n || 2.6, cap0: false, cap1: false }), mat));
+      L([[-0.060, 0.0135, 0.0180], [-0.030, 0.0140, 0.0172], [0.000, 0.0150, 0.0190], [0.030, 0.0140, 0.0172], [0.052, 0.0135, 0.0180]], MAT.gripRub); [-0.046, 0.046].forEach(y => L([[y - 0.003, 0.0155, 0.0200], [y + 0.003, 0.0155, 0.0200]], MAT.gold)); L([[-0.078, 0.0110, 0.0150], [-0.072, 0.0160, 0.0205], [-0.060, 0.0160, 0.0205]], MAT.gold);
+      g.add(k); if (withHand) g.userData.hand = hands.hand(g, 1, { a: 0.0150, b: 0.0185, n: 2.6, th0: -0.15, wrist: [0.10, -0.26, 1], thumbY: 0.031 });
+      else { k.rotation.x = -Math.PI / 2; } // 3인칭에서는 칼끝이 앞(-Z)을 본다
       return g;
     }
 
     // 1인칭 손과 소매를 고른 캐릭터에 맞춘다. 단색이 또렷하도록 무늬는 뺀다
-    function setHandStyle({ sleeve, glove, trim }) {
-      [[MAT.sleeve, sleeve], [MAT.glove, glove], [MAT.gloveTrim, trim]].forEach(([m, hex]) => { m.color.setHex(hex).convertSRGBToLinear(); if (m.map) { m.map = null; m.needsUpdate = true; } });
+    function setHandStyle({ sleeve, glove, trim, plate, dress }) {
+      [[MAT.sleeve, sleeve], [MAT.glove, glove], [MAT.gloveTrim, trim], [MAT.plate, plate || 0xaab4c2]].forEach(([m, hex]) => { m.color.setHex(hex).convertSRGBToLinear(); if (m.map) { m.map = null; m.needsUpdate = true; } }); hands.setDress(dress || 'plate');
     }
-    // 휘두르는 무기용 손: 소매를 뒤로 길게 늘여 끝이 화면에 드러나지 않게 한다
-    function addMeleeHand(g, side = 1) {
-      const h = addTacticalHand(g, 0.004 * side, -0.012, 0.03, side, 0.12), sl = h.children[0], axis = new THREE.Vector3(0, 1, 0).applyQuaternion(sl.quaternion), k = 5;
-      sl.position.addScaledVector(axis, Math.sign(axis.z) * 0.24 * (k - 1) / 2); sl.scale.y *= k; return h;
-    }
+    // 쌍검용 손: 손잡이가 Z 축(칼끝 -Z)인 무기를 쥔다
+    function addMeleeHand(g, side = 1) { return hands.hand(g, side, { at: [0, 0, 0.022], rot: [-Math.PI / 2, 0, 0], a: 0.0155, b: 0.0160, n: 2.2, th0: -0.10, wrist: [0.10, -0.30, 1], thumbY: 0.030 }); }
 
     const previewCache = {};
     const shopPreviewCache = {};
@@ -1340,6 +947,8 @@
       createKnifeModel,
       setHandStyle,
       addMeleeHand,
+      poseArms: hands.poseArms,
+      HOLD: window.ApexGuns.HOLD,
       applyAttachmentsToModel,
       getOpticRailY,
       getOpticAdsConfig,

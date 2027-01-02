@@ -312,7 +312,7 @@
       };
     }
 
-    const vmSway = new THREE.Group();
+    const vmSway = new THREE.Group(), vmHip = window.ApexGuns.HIP;
     vmPivot.add(vmSway);
 
     const vmFillLight = new THREE.PointLight(0xfff4e0, 0.85, 3.0);
@@ -330,26 +330,24 @@
     let currentVM = null;
     const knifeVM = weaponsHD.createKnifeModel(); knifeVM.visible = false;
 
-    function resetVMAnimParts(vm) {
-      if (!vm || !vm.anim) return;
-      const a = vm.anim;
-      if (a.slide) a.slide.position.set(0, 0, 0);
-      if (a.bolt && a.bolt !== a.slide && a.bolt.userData.baseZ !== undefined) a.bolt.position.z = a.bolt.userData.baseZ;
-      if (a.magPivot) {
-        if (a.magPivot.userData.basePos) a.magPivot.position.copy(a.magPivot.userData.basePos);
-        a.magPivot.rotation.set(0, 0, 0);
-        a.magPivot.visible = true;
-      }
-      if (a.leftHand && a.leftHand.userData.basePos) {
-        a.leftHand.position.copy(a.leftHand.userData.basePos);
-        a.leftHand.rotation.copy(a.leftHand.userData.baseRot);
-      }
-      if (a.pump) a.pump.position.z = -0.36;
-      if (a.warhead) {
-        a.warhead.position.set(0, 0.045, -0.66);
-        a.warhead.visible = fps.mags[fps.weaponIdx] > 0;
-      }
+    const knifeTrail = makeKnifeTrail(vmPivot); let vmDraw = 0; // vmDraw: 무기를 꺼내 올리는 동작 (1 에서 0 으로)
+    // 칼끝이 지나간 자리에 남는 빛줄기
+    function makeKnifeTrail(parent) {
+      const N = 14, pos = new Float32Array(N * 6), col = new Float32Array(N * 6), g = new THREE.BufferGeometry(), idx = [], pts = [], inv = new THREE.Matrix4(), a = new THREE.Vector3(), b = new THREE.Vector3();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); for (let i = 0; i < N - 1; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } g.setIndex(idx);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; m.visible = false; m.renderOrder = 11; parent.add(m);
+      return {
+        clear() { pts.length = 0; m.visible = false; },
+        update(dt, blade) {
+          pts.forEach(p => { p.t -= dt; }); while (pts.length && pts[pts.length - 1].t <= 0) pts.pop();
+          if (blade) { inv.copy(parent.matrixWorld).invert(); blade.updateWorldMatrix(true, false); pts.unshift({ a: a.set(0, 0.11, -0.02).applyMatrix4(blade.matrixWorld).applyMatrix4(inv).clone(), b: b.set(0, 0.325, -0.016).applyMatrix4(blade.matrixWorld).applyMatrix4(inv).clone(), t: 0.11 }); if (pts.length > N) pts.pop(); }
+          m.visible = pts.length > 1; if (!m.visible) return;
+          for (let i = 0; i < N; i++) { const p = pts[Math.min(i, pts.length - 1)], f = i < pts.length ? Math.max(0, p.t / 0.11) * (1 - i / N) : 0, w = p.a.clone().lerp(p.b, 1 - f * 0.9); pos.set([w.x, w.y, w.z, p.b.x, p.b.y, p.b.z], i * 6); col.set([0.10 * f, 0.22 * f, 0.30 * f, 0.75 * f, 0.92 * f, f], i * 6); }
+          g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+        }
+      };
     }
+    function resetVMAnimParts(vm) { if (vm && vm.anim) window.ApexGuns.rest(vm.anim, fps.mags[fps.weaponIdx] > 0); }
 
     function equipWeapon(idx, silent = false) {
       const count = weaponsHD.COUNT;
@@ -366,17 +364,6 @@
       const model = weaponsHD.getWeaponModel(fps.weaponIdx);
       if (currentVM && currentVM.group.parent === vmSway) vmSway.remove(currentVM.group);
       currentVM = model;
-      if (currentVM.anim.magPivot && !currentVM.anim.magPivot.userData.basePos) {
-        currentVM.anim.magPivot.userData.basePos = currentVM.anim.magPivot.position.clone();
-      }
-      if (currentVM.anim.bolt && currentVM.anim.bolt.userData.baseZ === undefined) {
-        currentVM.anim.bolt.userData.baseZ = currentVM.anim.bolt.position.z;
-      }
-      if (currentVM.anim.leftHand && !currentVM.anim.leftHand.userData.basePos) {
-        currentVM.anim.leftHand.userData.basePos = currentVM.anim.leftHand.position.clone();
-        currentVM.anim.leftHand.userData.baseRot = currentVM.anim.leftHand.rotation.clone();
-      }
-
       fps.gunThrown = false; currentVM.group.visible = true;
       currentVM.group.position.set(0, 0, 0);
       currentVM.group.rotation.set(0, 0, 0);
@@ -387,7 +374,7 @@
       fps.reloadTimer = 0;
       fps.pumpCycleTimer = 0;
       fps.fireCooldown = 0.14;
-      fps.recoilKick = 0.085;
+      fps.recoilKick = 0.085; vmDraw = 1; knifeTrail.clear();
       resetVMAnimParts(currentVM);
       if (weaponsHD.applyAttachmentsToModel) {
         weaponsHD.applyAttachmentsToModel(currentVM, fps.equippedAttachments[safeId]);
@@ -411,8 +398,8 @@
       if (!currentVM || fps.meleeOut) return false;
       fps.meleeOut = true; fps.ads = false; fps.gunThrown = false; fps.reloading = false; fps.reloadTimer = 0; fps.pumpCycleTimer = 0; resetVMAnimParts(currentVM);
       currentVM.group.visible = false; if (currentVM.flashGrp) currentVM.flashGrp.visible = false;
-      vmSway.add(knifeVM); knifeVM.visible = true; fps.knifeCd = Math.max(fps.knifeCd, 0.16); fps.recoilKick = 0.085;
-      if (playerRig) { if (player3pWeaponMesh) playerRig.weaponSocket.remove(player3pWeaponMesh); player3pWeaponMesh = weaponsHD.createKnifeModel(false); player3pWeaponMesh.rotation.y = Math.PI; player3pWeaponMesh.scale.setScalar(1.3); playerRig.weaponSocket.add(player3pWeaponMesh); }
+      vmSway.add(knifeVM); knifeVM.visible = true; fps.knifeCd = Math.max(fps.knifeCd, 0.16); fps.knifeTimer = 0; vmDraw = 1;
+      if (playerRig) { if (player3pWeaponMesh) playerRig.weaponSocket.remove(player3pWeaponMesh); player3pWeaponMesh = weaponsHD.createKnifeModel(false); player3pWeaponMesh.rotation.y = Math.PI; player3pWeaponMesh.scale.setScalar(1.15); playerRig.weaponSocket.add(player3pWeaponMesh); }
       if (sfx) sfx.playEquipSfx(); updateFPSHud(); return true;
     }
     // 캐릭터를 고르면 3인칭 모델과 1인칭 손을 바꾼다
@@ -2189,7 +2176,7 @@
       fps.knifeTimer = KNIFE_SWING; fps.knifeDir = -fps.knifeDir;
       return knifeStrike({ dmg: KNIFE_DMG, range: 3.6, cone: 0.45, name: '전술 나이프' });
     }
-    const KNIFE_CD = 0.8, KNIFE_SWING = 0.34; // 나이프를 다시 휘두르기까지의 시간과 한 번 휘두르는 동작 시간 (초)
+    const KNIFE_CD = 0.8, KNIFE_SWING = 0.46; // 나이프를 다시 휘두르기까지의 시간과 한 번 휘두르는 동작 시간 (초)
     const KNIFE_DMG = 45; // 나이프 1회 피해. 일반 적은 2번, 중장갑은 4번 베어야 쓰러진다
     // 앞쪽 부채꼴을 베는 근접 공격. 나이프와 쌍검이 같이 쓴다
     function knifeStrike({ dmg, range, cone, name }) {
@@ -3142,71 +3129,9 @@
     }
 
     function applyReloadChoreography(vm, prog) {
-      const style = vm.meta.reloadStyle;
-      const a = vm.anim;
-      const lh = a.leftHand;
-      const lhBase = lh && lh.userData.basePos ? lh.userData.basePos : null;
-      let tiltX = 0, tiltY = 0, tiltZ = 0, dropY = 0;
-
       if (prog > 0.48 && fps.reloadStageFired < 1) { fps.reloadStageFired = 1; playReloadStageSfx(2); }
       if (prog > 0.78 && fps.reloadStageFired < 2) { fps.reloadStageFired = 2; playReloadStageSfx(3); }
-
-      if (style === 'pistol_mag') {
-        tiltZ = Math.sin(prog * Math.PI) * 0.52; tiltX = Math.sin(prog * Math.PI) * 0.20;
-        if (a.magPivot && a.magPivot.userData.basePos) {
-          const bp = a.magPivot.userData.basePos;
-          const drop = prog < 0.35 ? prog / 0.35 : (prog < 0.65 ? (0.65 - prog) / 0.30 : 0);
-          a.magPivot.position.set(bp.x, bp.y - drop * 0.24, bp.z + drop * 0.05);
-          // LEFT HAND physically tracks the magazine out & back in, then reaches up to rack slide!
-          if (lh && lhBase) {
-            if (prog < 0.68) lh.position.set(lhBase.x, lhBase.y - drop * 0.22, lhBase.z + drop * 0.04);
-            else {
-              const rp = (prog - 0.68) / 0.32;
-              const rack = Math.sin(rp * Math.PI);
-              lh.position.set(lhBase.x + 0.01, lhBase.y + 0.11 * rack, lhBase.z - 0.06 + rack * 0.06);
-            }
-          }
-        }
-        if (a.slide && prog > 0.72) a.slide.position.z = Math.sin(((prog - 0.72) / 0.28) * Math.PI) * 0.055;
-      } else if (style === 'rifle_mag' || style === 'sniper_bolt') {
-        tiltZ = Math.sin(prog * Math.PI) * 0.46; tiltX = Math.sin(prog * Math.PI) * 0.16; dropY = Math.sin(prog * Math.PI) * 0.04;
-        if (a.magPivot && a.magPivot.userData.basePos) {
-          const bp = a.magPivot.userData.basePos;
-          const drop = prog < 0.38 ? prog / 0.38 : (prog < 0.68 ? (0.68 - prog) / 0.30 : 0);
-          a.magPivot.position.set(bp.x, bp.y - drop * 0.28, bp.z);
-          if (lh && lhBase) {
-            if (prog < 0.68) lh.position.set(bp.x - 0.015, bp.y - drop * 0.26, bp.z + 0.02);
-            else {
-              const rp = (prog - 0.68) / 0.32;
-              const rack = Math.sin(rp * Math.PI);
-              lh.position.set(lhBase.x + 0.02, lhBase.y + 0.07 * rack, -0.08 + rack * 0.09);
-            }
-          }
-        }
-        if (a.bolt && prog > 0.74) a.bolt.position.z = a.bolt.userData.baseZ + Math.sin(((prog - 0.74) / 0.26) * Math.PI) * 0.085;
-      } else if (style === 'shotgun_pump') {
-        tiltX = Math.sin(prog * Math.PI) * 0.40; tiltZ = Math.sin(prog * Math.PI) * 0.42;
-        if (prog < 0.72) {
-          const pulse = Math.max(0, Math.sin(prog * Math.PI * 6));
-          dropY = -pulse * 0.028;
-          if (lh && lhBase) lh.position.set(lhBase.x + 0.02, lhBase.y - 0.06 + pulse * 0.08, lhBase.z + 0.26);
-        } else {
-          if (lh && lhBase) lh.position.copy(lhBase);
-          if (a.pump) a.pump.position.z = -0.36 + Math.sin(((prog - 0.72) / 0.28) * Math.PI) * 0.14;
-        }
-      } else if (style === 'rpg_warhead') {
-        tiltX = -Math.sin(prog * Math.PI) * 0.30; tiltZ = Math.sin(prog * Math.PI) * 0.22;
-        if (a.warhead) {
-          if (prog < 0.25) a.warhead.visible = false;
-          else {
-            a.warhead.visible = true;
-            const slideP = Math.min(1, (prog - 0.25) / 0.50);
-            a.warhead.position.z = -1.25 + slideP * 0.59;
-            if (lh && lhBase) lh.position.set(lhBase.x, lhBase.y + 0.07, a.warhead.position.z + 0.16);
-          }
-        }
-      } else if (vm.meta.build) return arsenal.reloadPose(vm, prog);
-      return { tiltX, tiltY, tiltZ, dropY };
+      return window.ApexGuns.reload(vm, prog);
     }
 
     // =========================================================================
@@ -5566,7 +5491,7 @@
       const swX = fps.swayX * adsDamp;
       const swY = fps.swayY * adsDamp;
       const adsOff = curMods.adsOffset || (currentVM && currentVM.meta.adsOffset) || { x: 0, y: -0.105, z: -0.32 };
-      const hipX = 0.22, hipY = -0.20, hipZ = -0.44;
+      const { x: hipX, y: hipY, z: hipZ } = vmHip;
       vmSway.position.set(
         hipX + (adsOff.x - hipX) * fps.adsBlend + bobX + swX,
         hipY + (adsOff.y - hipY) * fps.adsBlend - bobY + swY - relPose.dropY - sp.z * 0.06,
@@ -5589,19 +5514,18 @@
       }
 
       // Snappy Knife Diagonal Slash + Spring-Driven Muzzle Climb (Stays Alive & Punchy in ADS too!)
-      const swing = fps.knifeTimer > 0 ? Math.sin((fps.knifeTimer / KNIFE_SWING) * Math.PI) : 0, kP = fps.meleeOut ? swing * 0.25 : swing;
-      if (fps.meleeOut) { // 좌우로 번갈아 베는 동작
-        const across = Math.cos((fps.knifeTimer / KNIFE_SWING) * Math.PI) * swing, d = fps.knifeDir;
-        knifeVM.position.set(-0.10 * swing + d * across * 0.26, 0.03 + swing * 0.07, -0.02 - swing * 0.26);
-        knifeVM.rotation.set(0.42 - swing * 0.35, 0.48 + d * across * 0.62, -0.35 + d * swing * 1.05);
+      const HD = !fps.meleeOut && !fps.dual && weaponsHD.HOLD[fps.weaponIdx], hk = 1 - fps.adsBlend; let cutting = false;
+      if (fps.meleeOut) { // 오른쪽에서 왼쪽, 왼쪽에서 오른쪽으로 번갈아 벤다
+        const u = fps.knifeTimer > 0 ? 1 - fps.knifeTimer / KNIFE_SWING : 0; cutting = window.ApexHands.swing(knifeVM, u, fps.knifeDir < 0 ? 'fore' : 'back', { origin: vmHip });
       }
-      vmSway.position.x -= kP * 0.24;
-      vmSway.position.z -= kP * 0.14;
+      vmDraw = Math.max(0, vmDraw - rawDt * 4.5); const dk = vmDraw * vmDraw; vmSway.position.y -= dk * 0.24;
+      if (HD) { vmSway.position.x += HD.x * hk; vmSway.position.y += HD.y * hk; vmSway.position.z += HD.z * hk; }
       vmSway.rotation.set(
-        sp.pitch * (fps.ads ? 0.52 : 1.05) + relPose.tiltX - kP * 0.55,
-        swX * 1.4 + relPose.tiltY + kP * 0.85,
-        -swX * 1.8 + sp.roll * 0.65 + relPose.tiltZ + kP * 0.65
+        sp.pitch * (fps.ads ? 0.52 : 1.05) + relPose.tiltX - dk * 0.7,
+        swX * 1.4 + relPose.tiltY + (HD ? HD.ry * hk : 0),
+        -swX * 1.8 + sp.roll * 0.65 + relPose.tiltZ + (HD ? HD.rz * hk : 0) + dk * 0.25
       );
+      if (vmPivot.visible) { weaponsHD.poseArms(vmSway, vmPivot); knifeTrail.update(rawDt, cutting ? knifeVM : null); }
 
       // Update Projected Enemy Tracker / Recon Wallhack Tags, Floating HP Bars & Enemy Grenade Warnings!
       // On Sector-8 Facility, cap full text labels to nearest 10 active-room targets so HUD stays crisp & readable!
@@ -5696,7 +5620,7 @@
         reconLayer.innerHTML = html;
       }
 
-      if (currentVM && !fps.reloading && currentVM.anim.slide) currentVM.anim.slide.position.z = fps.recoilKick * 0.58;
+      if (currentVM && !fps.reloading && currentVM.anim.slide) currentVM.anim.slide.position.z = currentVM.anim.base.find(b => b.o === currentVM.anim.slide).p.z + fps.recoilKick * (currentVM.anim.slide === currentVM.anim.bolt ? 0.4 : 0.34);
       if (fps.flashTimer > 0) {
         fps.flashTimer -= dt;
         if (fps.flashTimer <= 0) { if (currentVM && currentVM.flashGrp) currentVM.flashGrp.visible = false; muzzleLight.intensity = 0; }

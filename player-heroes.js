@@ -11,13 +11,13 @@
       id: 'east', region: '동양', name: '류운', go: '류운으로', title: '구름을 베는 검객', css: '#59c3e8', hex: 0x4cc9ff,
       desc: '강호를 떠도는 무림의 쌍검 고수. 바람처럼 사라졌다가 칼끝으로 나타난다.',
       ult: { name: '무영쌍검', icon: '⚔️', time: 3, desc: '3초간 투명해지고 무적이 되어, 양손의 검으로 주변 적을 벤다', dmg: 170, range: 5, cone: 0.2, cd: 0.2, speed: 1.35 },
-      hands: { sleeve: 0xe9e6dc, glove: 0xd9a67c, trim: 0x1d3f63 }, weapon: { position: [0, 0, 0.03] }
+      hands: { sleeve: 0xe9e6dc, glove: 0xd9a67c, trim: 0x1d3f63, dress: 'wrap' }, weapon: { position: [0, 0, 0.03] }
     },
     west: {
       id: 'west', region: '서양', name: '브란트', go: '브란트로', title: '강철의 정복자', css: '#ff7a1a', hex: 0xff5a14,
       desc: '판금 갑옷을 두른 북방의 거인. 맞을수록 웃고, 웃을수록 세진다.',
       ult: { name: '거인의 분노', icon: '🔥', time: 5, desc: '5초간 체력과 공격력이 2배가 된다', hp: 2, dmgMul: 2 },
-      hands: { sleeve: 0x8f98a6, glove: 0x6b4a30, trim: 0x565e6c }, weapon: { position: [0, 0.02, 0.12], scale: 1.1 }
+      hands: { sleeve: 0x3c4450, glove: 0x6b4a30, trim: 0x8a5a2c, plate: 0xa9b3c1, dress: 'plate' }, weapon: { position: [0, 0.02, 0.12], scale: 1.1 }
     }
   };
   const IDS = Object.keys(HEROES);
@@ -135,12 +135,8 @@
       } else if (fps.active) gain(GAUGE.perSec * rawDt);
       if (fps.dual) {
         fps.ads = false; ctx.showWeapon(false);
-        const a = slashT > 0 ? 1 - slashT / SLASH : 0, sw = Math.sin(a * Math.PI);
-        swords.forEach(({ g, side }) => { // vmSway 는 화면 오른쪽에 있으므로 왼손은 -0.44 만큼 옮긴다
-          const on = side === slashSide && slashT > 0, k = on ? sw : 0, x = on ? Math.cos(a * Math.PI) * sw : 0;
-          g.position.set((side > 0 ? 0.06 : -0.50) - side * k * 0.30 + side * x * 0.22, -0.03 + k * 0.10, -0.10 - k * 0.24);
-          g.rotation.set(0.62 - k * 0.55, side * (0.34 + x * 1.15), side * (-0.25 + k * 1.05));
-        });
+        const a = slashT > 0 ? 1 - slashT / SLASH : 0;
+        swords.forEach(({ g, side }) => window.ApexHands.swing(g, side === slashSide && slashT > 0 ? a : 0, 'fore', { rest: 'sword', axis: '-z', mirror: side, origin: window.ApexGuns.HIP }));
         const r = ctx.rig(); if (r && r.setSlash) r.setSlash(a, slashSide);
       }
       hud();

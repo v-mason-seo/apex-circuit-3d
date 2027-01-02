@@ -3,7 +3,7 @@
    - CATALOG: 능력치. 형식은 weapons-hd.js 의 WEAPON_CATALOG 와 같고, 아래 값이 더 있다.
        short: 화면 아래 칸에 적는 이름, trait: 정보 카드의 한 줄 특징, parts: 달려 나올 수 있는 부착물,
        spring: 반동의 세기, shot: 탄의 종류(SHOTS 의 이름. 없으면 즉시 맞는 총알), pierce·knock: 즉시 맞는 총알의 관통·밀쳐내기
-   - BUILD: 1인칭·바닥 모델. 앞은 -Z, 단위 m. 돌려준 muzzle 에서 불꽃과 탄이 나온다.
+   - 모델은 guns-hd.js 에 있다.
    - SHOTS: 쏘는 방법. 날아가는 탄은 shots 목록에 넣고 step 이 매 프레임 움직인다.
    총은 어느 스테이지에서나 만들 수 있지만, 스테이지 파일의 loot.guns 에 적은 곳에서만 나온다.
    ========================================================================= */
@@ -41,98 +41,6 @@
       spread: 0.05, adsSpread: 0.03, adsOffset: { x: 0, y: -0.126, z: -0.30 }, recoilKick: 0.006, recoilPitch: 0.0008, muzzleColor: 0xff7a1a, tracerColor: 0xff9a3a, sfxType: 'flame', spring: spring(0.5, 0.4, 0.6, 0.1, 0.4, 2, 0.02, 0.05) })
   ];
   const BY_ID = Object.fromEntries(CATALOG.map(w => [w.id, w]));
-
-  /* ------------------------------ 모델 ------------------------------ */
-  const mats = {};
-  const paint = (hex, rough = 0.5, metal = 0.25) => mats[`p${hex}`] || (mats[`p${hex}`] = new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal }));
-  const glow = hex => mats[`g${hex}`] || (mats[`g${hex}`] = new THREE.MeshBasicMaterial({ color: hex }));
-  // k: { root, anim, MAT, box, cyl, prof, hand, hands }
-  const grip = (k, mat, z = 0.06) => { k.prof([[z - 0.03, 0.01], [z + 0.026, 0.01], [z + 0.062, -0.115], [z + 0.008, -0.122]], 0.036, mat, 0.005); k.box(0.008, 0.005, 0.06, k.MAT.steelDark, 0, -0.034, z - 0.055); k.box(0.006, 0.026, 0.006, k.MAT.steelDark, 0, -0.022, z - 0.05); if (k.hands) k.hand(0, -0.074, z + 0.004, 1, 0.24); };
-  const group = (k, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); k.root.add(g); return g; };
-  const ringAt = (p, r, t, mat, x, y, z, rx = 0, ry = 0) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 20), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); p.add(m); return m; };
-  const ballAt = (p, r, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat); m.position.set(x, y, z); p.add(m); return m; };
-  const left = (k, x, y, z, rx = 0.12) => { if (k.hands) k.anim.leftHand = k.hand(x, y, z, -1, rx); };
-
-  const BUILD = {
-    5(k) { // 쌍발 산탄총: 나란한 굵은 총열, 호두나무, 꺾이는 약실
-      const { MAT } = k, b = group(k, 0, 0.022, -0.06); k.anim.hinge = b;
-      [-0.027, 0.027].forEach(x => { k.cyl(0.0265, 0.029, 0.50, 18, MAT.gunmetal, x, 0.036, -0.25, H, 0, 0, b); k.cyl(0.031, 0.031, 0.026, 18, MAT.gold, x, 0.036, -0.49, H, 0, 0, b); k.cyl(0.019, 0.019, 0.006, 14, paint(0x050505, 1, 0), x, 0.036, -0.504, H, 0, 0, b); k.cyl(0.021, 0.021, 0.05, 14, MAT.shellRed, x, 0.036, 0.004, H, 0, 0, b); k.cyl(0.0225, 0.0225, 0.008, 14, MAT.brass, x, 0.036, 0.03, H, 0, 0, b); });
-      k.box(0.016, 0.012, 0.46, MAT.steelBrsh, 0, 0.062, -0.25, 0, 0, 0, b); ballAt(b, 0.008, MAT.brass, 0, 0.074, -0.47); k.box(0.082, 0.036, 0.22, MAT.walnut, 0, 0.002, -0.24, 0, 0, 0, b); k.box(0.088, 0.012, 0.03, MAT.gold, 0, 0.0, -0.345, 0, 0, 0, b);
-      k.prof([[-0.06, 0.0], [-0.06, 0.08], [0.02, 0.084], [0.07, 0.05], [0.07, 0.0]], 0.076, MAT.steelBrsh, 0.006); k.box(0.08, 0.03, 0.06, MAT.gold, 0, 0.034, -0.01); [-0.02, 0.02].forEach(x => k.box(0.012, 0.034, 0.016, MAT.steelDark, x, 0.092, 0.03, -0.5));
-      k.prof([[0.05, 0.056], [0.05, -0.004], [0.12, -0.02], [0.27, -0.11], [0.32, -0.10], [0.30, 0.016], [0.16, 0.05]], 0.05, MAT.walnut, 0.008); k.box(0.058, 0.12, 0.014, MAT.gripRub, 0, -0.044, 0.318, -0.15);
-      if (k.hands) k.hand(0, -0.046, 0.11, 1, 0.3); left(k, 0, -0.018, -0.30, 0.06); return { muzzle: [0, 0.058, -0.60], eject: [0.04, 0.06, 0] };
-    },
-    6(k) { // 개틀링: 도는 여섯 총열, 공사장 노랑, 커다란 탄통
-      const { MAT } = k, Y = paint(0xf2b01c, 0.45, 0.2), B = paint(0x1b1d20, 0.6, 0.3), s = group(k, 0, 0.04, -0.16); k.anim.spin = s;
-      for (let i = 0; i < 6; i++) { const a = i / 6 * T; k.cyl(0.0125, 0.0125, 0.46, 10, MAT.steelDark, Math.cos(a) * 0.041, Math.sin(a) * 0.041, -0.23, H, 0, 0, s); k.cyl(0.0165, 0.0165, 0.03, 10, MAT.brass, Math.cos(a) * 0.041, Math.sin(a) * 0.041, -0.455, H, 0, 0, s); }
-      [-0.05, -0.24, -0.41].forEach(z => k.cyl(0.062, 0.062, 0.02, 18, MAT.gunmetal, 0, 0, z, H, 0, 0, s)); k.cyl(0.014, 0.014, 0.44, 8, MAT.chrome, 0, 0, -0.22, H, 0, 0, s);
-      k.box(0.13, 0.13, 0.24, Y, 0, 0.04, -0.03); for (let i = 0; i < 4; i++) k.box(0.133, 0.026, 0.02, B, 0, -0.004 + i * 0.03, -0.12 + i * 0.022, 0, 0, 0); k.cyl(0.075, 0.075, 0.05, 18, B, 0, 0.04, -0.155); k.cyl(0.05, 0.058, 0.09, 16, MAT.gunmetal, 0, 0.05, 0.13);
-      k.cyl(0.078, 0.078, 0.12, 20, paint(0x4c5a34, 0.6, 0.2), 0, -0.09, -0.05, 0, 0, H); k.cyl(0.05, 0.05, 0.126, 16, Y, 0, -0.09, -0.05, 0, 0, H); k.box(0.03, 0.07, 0.03, MAT.brass, 0.066, -0.02, -0.05, 0, 0, 0.3);
-      [-0.10, 0.07].forEach(z => k.box(0.018, 0.05, 0.018, B, 0, 0.125, z)); k.cyl(0.014, 0.014, 0.20, 10, MAT.gripRub, 0, 0.15, -0.015); k.box(0.006, 0.03, 0.006, glow(0xff5a1a), 0, 0.125, -0.17);
-      grip(k, MAT.gripRub, 0.10); left(k, -0.078, -0.01, -0.13, 0.05); return { muzzle: [0, 0.08, -0.68], eject: [0.08, 0.03, 0] };
-    },
-    7(k) { // 플라즈마 소총: 흰 상자형 몸체, 빛나는 코일
-      const { MAT } = k, W = paint(0xdfe6ec, 0.35, 0.15), N = paint(0x1d3a66, 0.5, 0.3), G = glow(0x36c4ff); k.anim.pulse = [];
-      k.prof([[-0.34, 0.0], [-0.36, 0.06], [-0.30, 0.10], [0.06, 0.10], [0.13, 0.05], [0.12, 0.0], [-0.10, -0.03]], 0.09, W, 0.008); k.box(0.10, 0.035, 0.30, N, 0, 0.012, -0.15); for (let i = 0; i < 5; i++) k.box(0.104, 0.008, 0.026, G, 0, 0.052, -0.26 + i * 0.05, 0.5);
-      k.cyl(0.020, 0.020, 0.25, 12, G, 0, 0.128, -0.14); for (let i = 0; i < 6; i++) k.anim.pulse.push(ringAt(k.root, 0.029, 0.007, MAT.gunmetal, 0, 0.128, -0.25 + i * 0.044)); k.box(0.05, 0.05, 0.03, N, 0, 0.122, -0.285); k.box(0.05, 0.05, 0.03, N, 0, 0.122, 0.0);
-      [0.03, 0.075].forEach(y => k.box(0.06, 0.02, 0.16, N, 0, y, -0.42)); k.box(0.03, 0.03, 0.15, G, 0, 0.053, -0.41); k.box(0.07, 0.08, 0.02, MAT.gunmetal, 0, 0.053, -0.49); const cell = group(k, 0, -0.06, -0.14); k.box(0.055, 0.10, 0.08, N, 0, 0, 0, 0, 0, 0, cell); k.box(0.058, 0.06, 0.03, G, 0, 0, 0, 0, 0, 0, cell); k.anim.magPivot = cell;
-      grip(k, MAT.gripRub); left(k, -0.01, -0.035, -0.28, 0.1); return { muzzle: [0, 0.053, -0.54] };
-    },
-    8(k) { // 못총: 녹슨 주황, 사각 총구 네 개, 옆에 감긴 못 드럼
-      const { MAT } = k, O = paint(0xc4501a, 0.7, 0.2), S = paint(0x3a332c, 0.7, 0.4), s = group(k, 0, 0.045, -0.24); k.anim.spin = s; k.anim.step = true;
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x, y]) => { k.box(0.03, 0.03, 0.34, MAT.gunmetal, x * 0.021, y * 0.021, -0.16, 0, 0, 0, s); k.box(0.016, 0.016, 0.01, paint(0x050505, 1, 0), x * 0.021, y * 0.021, -0.332, 0, 0, 0, s); }); [-0.06, -0.28].forEach(z => k.box(0.092, 0.092, 0.022, O, 0, 0, z, 0, 0, 0, s));
-      k.prof([[-0.24, -0.02], [-0.26, 0.10], [0.04, 0.10], [0.13, 0.04], [0.12, -0.01]], 0.086, O, 0.006); k.box(0.09, 0.02, 0.28, S, 0, 0.034, -0.09); for (let i = 0; i < 5; i++) ballAt(k.root, 0.007, MAT.steelBrsh, 0.046, 0.076, -0.20 + i * 0.05);
-      const d = group(k, -0.078, 0.01, -0.10); k.cyl(0.066, 0.066, 0.05, 18, S, 0, 0, 0, 0, 0, H, d); for (let i = 0; i < 12; i++) { const a = i / 12 * T; k.cyl(0.0045, 0.0045, 0.062, 6, MAT.chrome, 0, Math.cos(a) * 0.052, Math.sin(a) * 0.052, 0, 0, H, d); } k.anim.drum = d;
-      ringAt(k.root, 0.07, 0.011, paint(0x20242a, 0.9, 0), 0.03, 0.05, 0.11, 0, H); k.cyl(0.02, 0.02, 0.10, 10, MAT.brass, 0.032, 0.11, -0.02); k.box(0.014, 0.022, 0.014, MAT.steelDark, 0, 0.11, -0.22);
-      grip(k, MAT.gripRub); left(k, 0, -0.03, -0.30, 0.1); return { muzzle: [0, 0.045, -0.62] };
-    },
-    9(k) { // 번개총: 구리 고리와 유리관, 앞으로 갈라진 두 전극
-      const { MAT } = k, C = paint(0xc8692a, 0.3, 0.7), E = glow(0xbfeaff), D = paint(0x2a2440, 0.6, 0.3); k.anim.pulse = [];
-      k.prof([[-0.16, -0.02], [-0.20, 0.07], [0.02, 0.095], [0.13, 0.05], [0.12, -0.01]], 0.08, D, 0.008); k.cyl(0.014, 0.014, 0.42, 10, C, 0, 0.055, -0.30); [[-0.20, 0.060], [-0.27, 0.052], [-0.34, 0.044], [-0.41, 0.036]].forEach(([z, r]) => k.anim.pulse.push(ringAt(k.root, r, 0.011, C, 0, 0.055, z)));
-      [-1, 1].forEach(s => { k.cyl(0.006, 0.010, 0.15, 8, MAT.chrome, s * 0.032, 0.055, -0.53, H, 0, -s * 0.18); ballAt(k.root, 0.013, E, s * 0.026, 0.055, -0.605); });
-      ballAt(k.root, 0.032, E, 0, 0.108, -0.03); ringAt(k.root, 0.04, 0.006, C, 0, 0.108, -0.03); ringAt(k.root, 0.04, 0.006, C, 0, 0.108, -0.03, 0, H); [-1, 1].forEach(s => { ringAt(k.root, 0.05, 0.007, paint(0xb01f2a, 0.7, 0), s * 0.045, 0.03, -0.14, 0, H); });
-      const cell = group(k, 0, -0.07, -0.10); k.cyl(0.03, 0.03, 0.10, 12, MAT.brass, 0, 0, 0, 0, 0, 0, cell); k.cyl(0.031, 0.031, 0.04, 12, E, 0, 0, 0, 0, 0, 0, cell); k.anim.magPivot = cell;
-      grip(k, MAT.gripRub); left(k, 0, -0.01, -0.26, 0.1); return { muzzle: [0, 0.055, -0.62] };
-    },
-    10(k) { // 레일건: 길고 얇은 두 레일, 사이로 흐르는 초록빛
-      const { MAT } = k, D = paint(0x23302c, 0.45, 0.4), G = glow(0x35ff9a); k.anim.pulse = [];
-      [0.022, 0.088].forEach(y => k.box(0.036, 0.024, 0.72, MAT.steelBrsh, 0, y, -0.42)); k.box(0.014, 0.018, 0.68, G, 0, 0.055, -0.41); for (let i = 0; i < 6; i++) { k.box(0.062, 0.10, 0.028, D, 0, 0.055, -0.16 - i * 0.108); k.box(0.065, 0.016, 0.012, G, 0, 0.055, -0.16 - i * 0.108); }
-      k.prof([[-0.14, -0.02], [-0.14, 0.10], [0.06, 0.104], [0.24, 0.07], [0.25, -0.05], [0.20, -0.06], [0.11, 0.0]], 0.064, D, 0.006); k.box(0.07, 0.05, 0.10, MAT.gunmetal, 0, 0.05, 0.0); k.cyl(0.016, 0.016, 0.17, 14, MAT.steelDark, 0, 0.139, -0.04); k.cyl(0.022, 0.017, 0.04, 14, MAT.steelDark, 0, 0.139, -0.14); k.cyl(0.018, 0.018, 0.003, 14, MAT.opticGlass, 0, 0.139, -0.161); k.box(0.016, 0.03, 0.05, MAT.steelDark, 0, 0.116, -0.04);
-      const cell = group(k, 0, -0.05, -0.08); k.box(0.04, 0.08, 0.06, MAT.gunmetal, 0, 0, 0, 0, 0, 0, cell); k.box(0.043, 0.05, 0.02, G, 0, 0, 0, 0, 0, 0, cell); k.anim.magPivot = cell; grip(k, MAT.gripRub); left(k, 0, -0.018, -0.30, 0.08); return { muzzle: [0, 0.055, -0.82] };
-    },
-    11(k) { // 유탄 발사기: 짧고 뚱뚱한 포신, 탄두가 보이는 회전 탄창
-      const { MAT } = k, O = paint(0x5d6b34, 0.6, 0.15), R = paint(0xe8701a, 0.45, 0.1); k.cyl(0.058, 0.058, 0.26, 20, O, 0, 0.055, -0.36); k.cyl(0.066, 0.066, 0.03, 20, MAT.gunmetal, 0, 0.055, -0.485); k.cyl(0.046, 0.046, 0.008, 18, paint(0x050505, 1, 0), 0, 0.055, -0.499); [-0.28, -0.40].forEach(z => k.cyl(0.062, 0.062, 0.016, 20, R, 0, 0.055, z));
-      const d = group(k, 0, 0.035, -0.16); k.anim.drum = d; k.cyl(0.088, 0.088, 0.11, 18, MAT.gunmetal, 0, 0, 0, H, 0, 0, d); for (let i = 0; i < 6; i++) { const a = i / 6 * T; k.cyl(0.026, 0.026, 0.02, 12, R, Math.cos(a) * 0.056, Math.sin(a) * 0.056, 0.06, H, 0, 0, d); const b = ballAt(d, 0.024, R, Math.cos(a) * 0.056, Math.sin(a) * 0.056, -0.052); b.scale.z = 1.3; }
-      k.prof([[-0.09, 0.0], [-0.09, 0.115], [0.04, 0.11], [0.11, 0.05], [0.11, 0.0]], 0.05, O, 0.006); k.prof([[0.08, 0.05], [0.08, 0.0], [0.24, -0.06], [0.28, -0.06], [0.28, 0.05]], 0.04, MAT.polymer, 0.006); k.box(0.006, 0.034, 0.03, MAT.steelDark, 0.012, 0.132, -0.10); k.box(0.006, 0.034, 0.03, MAT.steelDark, -0.012, 0.132, -0.10); k.box(0.005, 0.03, 0.006, glow(0xff8a2a), 0, 0.13, -0.47);
-      grip(k, MAT.walnut); k.prof([[-0.40, 0.0], [-0.35, 0.0], [-0.345, -0.09], [-0.39, -0.09]], 0.032, MAT.walnut, 0.005); left(k, 0, -0.04, -0.37, 0.1); return { muzzle: [0, 0.055, -0.54] };
-    },
-    12(k) { // 종말포: 발톱 우리에 갇힌 초록 구슬
-      const { MAT } = k, B = paint(0xd6c8a4, 0.7, 0), D = paint(0x2c3a2a, 0.5, 0.4), G = glow(0x66ff3a), orb = group(k, 0, 0.07, -0.42); ballAt(orb, 0.068, G, 0, 0, 0); ballAt(orb, 0.04, glow(0xf0ffd8), 0, 0, 0).scale.set(1.2, 1.2, 1.2); k.anim.orb = orb;
-      k.prof([[-0.24, -0.05], [-0.27, 0.05], [-0.24, 0.16], [0.02, 0.17], [0.14, 0.09], [0.14, -0.02]], 0.15, D, 0.012); [-1, 1].forEach(s => { k.box(0.02, 0.10, 0.28, MAT.gunmetal, s * 0.085, 0.06, -0.08); for (let i = 0; i < 4; i++) k.box(0.022, 0.012, 0.05, G, s * 0.09, 0.03 + i * 0.022, -0.14 + i * 0.035); });
-      for (let i = 0; i < 5; i++) { const a = i / 5 * T + H, x = Math.cos(a), y = Math.sin(a); k.cyl(0.016, 0.024, 0.20, 8, B, x * 0.098, 0.07 + y * 0.098, -0.36, H, 0, 0); const t = k.cyl(0.002, 0.016, 0.13, 8, B, x * 0.088, 0.07 + y * 0.088, -0.52, 0, 0, 0); t.lookAt(new THREE.Vector3(x * 0.02, 0.07 + y * 0.02, -0.66)); t.rotateX(H); }
-      ringAt(k.root, 0.10, 0.016, MAT.gunmetal, 0, 0.07, -0.28); k.cyl(0.03, 0.03, 0.22, 12, MAT.brass, 0.05, 0.185, -0.08); k.cyl(0.03, 0.03, 0.22, 12, MAT.brass, -0.05, 0.185, -0.08); k.box(0.05, 0.03, 0.02, G, 0, 0.19, 0.03); grip(k, MAT.gripRub, 0.08); left(k, -0.07, -0.05, -0.22, 0.12); return { muzzle: [0, 0.07, -0.64] };
-    },
-    13(k) { // 리볼버: 길고 무거운 은색 총열, 금 공이치기
-      const { MAT } = k; k.cyl(0.017, 0.019, 0.34, 16, MAT.chrome, 0, 0.064, -0.26); k.box(0.012, 0.014, 0.33, MAT.steelBrsh, 0, 0.085, -0.255); k.box(0.016, 0.022, 0.24, MAT.steelBrsh, 0, 0.038, -0.21); k.box(0.005, 0.018, 0.02, MAT.redDot, 0, 0.099, -0.41); k.cyl(0.010, 0.010, 0.005, 12, paint(0x050505, 1, 0), 0, 0.064, -0.432);
-      const d = group(k, 0, 0.046, -0.045); k.anim.drum = d; k.cyl(0.035, 0.035, 0.076, 18, MAT.steelBrsh, 0, 0, 0, H, 0, 0, d); for (let i = 0; i < 6; i++) { const a = i / 6 * T; k.cyl(0.0085, 0.0085, 0.08, 8, MAT.brass, Math.cos(a) * 0.022, Math.sin(a) * 0.022, 0, H, 0, 0, d); k.cyl(0.006, 0.006, 0.05, 6, MAT.gunmetal, Math.cos(a + 0.52) * 0.036, Math.sin(a + 0.52) * 0.036, -0.02, H, 0, 0, d); }
-      k.box(0.026, 0.014, 0.14, MAT.steelBrsh, 0, 0.088, -0.045); k.box(0.026, 0.014, 0.13, MAT.steelBrsh, 0, 0.004, -0.045); k.prof([[-0.005, 0.0], [-0.005, 0.094], [0.035, 0.088], [0.05, 0.03], [0.03, 0.0]], 0.028, MAT.steelBrsh, 0.004); k.box(0.012, 0.036, 0.014, MAT.gold, 0, 0.094, 0.05, 0.6); [-0.009, 0.009].forEach(x => k.box(0.005, 0.014, 0.01, MAT.steelDark, x, 0.099, 0.018)); k.box(0.03, 0.02, 0.04, MAT.gold, 0, 0.03, 0.01);
-      k.prof([[-0.005, 0.004], [0.045, 0.03], [0.095, -0.09], [0.08, -0.125], [0.032, -0.118], [0.03, -0.05]], 0.034, MAT.walnut, 0.007); k.box(0.008, 0.005, 0.06, MAT.steelDark, 0, -0.03, -0.02); if (k.hands) k.hand(0, -0.062, 0.058, 1, 0.24); left(k, -0.02, -0.084, 0.03, 0.2); return { muzzle: [0, 0.064, -0.47], eject: [0.04, 0.05, -0.04] };
-    },
-    14(k) { // 톱날 발사기: 앞쪽에 눕힌 커다란 톱날, 배기관 달린 엔진
-      const { MAT } = k, R = paint(0xb5241c, 0.5, 0.2), D = paint(0x24262a, 0.6, 0.4), s = group(k, 0, 0.05, -0.38); k.anim.disc = s; k.cyl(0.10, 0.10, 0.007, 24, MAT.chrome, 0, 0, 0, 0, 0, 0, s); for (let i = 0; i < 12; i++) { const a = i / 12 * T; k.box(0.03, 0.006, 0.022, MAT.steelBrsh, Math.cos(a) * 0.106, 0, Math.sin(a) * 0.106, 0, -a + 0.6, 0, s); } k.cyl(0.034, 0.034, 0.02, 14, R, 0, 0, 0, 0, 0, 0, s);
-      [-1, 1].forEach(q => { k.box(0.02, 0.034, 0.34, R, q * 0.078, 0.018, -0.24); k.box(0.024, 0.05, 0.05, D, q * 0.078, 0.02, -0.40); }); k.box(0.17, 0.03, 0.04, D, 0, 0.005, -0.18); k.prof([[-0.20, -0.02], [-0.20, 0.085], [-0.05, 0.11], [0.08, 0.10], [0.13, 0.04], [0.12, -0.01]], 0.11, R, 0.008); for (let i = 0; i < 4; i++) k.box(0.12, 0.012, 0.014, D, 0, 0.10 - Math.abs(i - 1.5) * 0.004, -0.11 + i * 0.03);
-      [0, 1].forEach(i => { k.cyl(0.014, 0.014, 0.12, 10, MAT.chrome, 0.064, 0.09 - i * 0.034, 0.02, H, 0, 0); k.cyl(0.018, 0.014, 0.03, 10, MAT.chrome, 0.064, 0.09 - i * 0.034, 0.09, H, 0, 0); }); k.cyl(0.03, 0.03, 0.04, 14, paint(0xf2b01c), -0.066, 0.06, -0.03, 0, 0, H); k.box(0.008, 0.03, 0.01, MAT.steelDark, 0, 0.124, -0.02); grip(k, MAT.gripRub); left(k, -0.07, -0.02, -0.24, 0.1); return { muzzle: [0, 0.05, -0.52] };
-    },
-    15(k) { // 화염방사기: 빨간 연료통, 구멍 뚫린 방열관, 늘 켜져 있는 불씨
-      const { MAT } = k, R = paint(0xd6301e, 0.4, 0.2), D = paint(0x2b2724, 0.7, 0.4), Y = paint(0xf2b01c, 0.5, 0.1); k.cyl(0.016, 0.016, 0.46, 12, MAT.steelDark, 0, 0.06, -0.36); k.cyl(0.034, 0.034, 0.26, 16, D, 0, 0.06, -0.33); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) k.cyl(0.008, 0.008, 0.012, 8, glow(0xff6a12), s * 0.031, 0.06, -0.23 - i * 0.05, 0, 0, H); k.cyl(0.040, 0.022, 0.07, 16, MAT.brass, 0, 0.06, -0.59); k.cyl(0.005, 0.005, 0.12, 6, MAT.chrome, 0, 0.018, -0.57); const f = group(k, 0, 0.024, -0.645); k.cyl(0.001, 0.012, 0.045, 8, glow(0x46b4ff), 0, 0, 0, -H, 0, 0, f); k.anim.pilot = f;
-      k.prof([[-0.20, -0.005], [-0.20, 0.09], [0.04, 0.10], [0.12, 0.05], [0.12, 0.0]], 0.07, D, 0.006); k.box(0.074, 0.02, 0.20, Y, 0, 0.07, -0.08); const t = group(k, 0, -0.065, -0.17); k.cyl(0.046, 0.046, 0.18, 18, R, 0, 0, 0, H, 0, 0, t); [-0.09, 0.09].forEach(z => { const b = ballAt(t, 0.046, R, 0, 0, z); b.scale.z = 0.5; }); k.cyl(0.0475, 0.0475, 0.03, 18, Y, 0, 0, -0.02, H, 0, 0, t); k.cyl(0.013, 0.013, 0.03, 8, MAT.brass, 0, 0, 0.125, H, 0, 0, t); k.anim.magPivot = t;
-      ringAt(k.root, 0.05, 0.008, paint(0x17181a, 0.9, 0), 0.02, -0.01, -0.04, 0, H); k.box(0.006, 0.02, 0.01, MAT.steelDark, 0, 0.115, -0.16); grip(k, MAT.gripRub); left(k, 0, -0.005, -0.33, 0.1); return { muzzle: [0, 0.06, -0.66] };
-    }
-  };
-  function build(meta, kit) {
-    const { root, addBox, addCyl, addExtrudedProfile, addTacticalHand, MAT, anim, hands } = kit;
-    return BUILD[meta.id]({ root, MAT, anim, hands, box: (w, h, d, mat, x, y, z, rx, ry, rz, p) => addBox(p || root, w, h, d, mat, x, y, z, rx, ry, rz), cyl: (rt, rb, len, seg, mat, x, y, z, rx, ry, rz, p) => addCyl(p || root, rt, rb, len, seg, mat, x, y, z, rx, ry, rz), prof: (pts, th, mat, bevel, x) => addExtrudedProfile(root, pts, th, mat, bevel, x), hand: (x, y, z, side, rx) => addTacticalHand(root, x, y, z, side, rx) });
-  }
 
   /* ------------------------------ 발사와 탄 ------------------------------
      ctx: { scene, fps, camera, enemies, skills, sfx(), fx(name, dist), tracer(a, b, color, r), ring(pos, color, grow), boom(pos, r, color), smoke(pos, vel, s0, s1, life, color, op), blast(pos, r, dmg, onHit),
@@ -239,11 +147,10 @@
         if (b) S.bed('gun', ...b); else if (bed) S.bed('gun', bed, { gain: 0, ease: 0.05 }); bed = b && b[0];
       }
       if (a) { // 총의 움직이는 부품
-        if (a.drum && meta.reloadStyle === 'x_wheel' && !fps.reloading) a.drum.position.x = 0;
         const since = t - discAt, hot = Math.max(0, 1 - since * 4); if (a.spin) { if (a.step) a.spin.rotation.z += (step * H - a.spin.rotation.z) * Math.min(1, dt * 26); else a.spin.rotation.z -= heat * dt * 30; }
         if (a.drum && !fps.reloading) { const g = step * T / 6, ax = meta.id === 8 ? 'x' : 'z'; a.drum.rotation[ax] += (g - a.drum.rotation[ax]) * Math.min(1, dt * 18); }
-        if (a.pulse) a.pulse.forEach((r, i) => r.scale.setScalar(1 + (0.05 + hot * 0.16) * Math.sin(t * 22 - i * 1.1))); if (a.disc) { a.disc.rotation.y += dt * (on ? 40 : 14); a.disc.visible = since > 0.32 && !(fps.reloading && fps.mags[meta.id] <= 0); }
-        if (a.orb) { const k = charge ? 1 + (0.7 - charge.t) * 1.1 : fps.reloading ? 0.35 : since < 1 ? 0.3 + since * 0.5 : 0.9; a.orb.scale.setScalar(k * (1 + Math.sin(t * (charge ? 60 : 7)) * 0.06)); } if (a.pilot) a.pilot.scale.setScalar(0.8 + Math.random() * 0.5); if (a.hinge && !fps.reloading) a.hinge.rotation.x = 0;
+        if (a.pulse) a.pulse.forEach((r, i) => r.scale.setScalar(1 + (0.05 + hot * 0.16) * Math.sin(t * 22 - i * 1.1))); if (a.disc) { a.disc.rotation.y += dt * (on ? 40 : 14); a.disc.visible = a.newDisc || (since > 0.32 && !(fps.reloading && fps.mags[meta.id] <= 0)); }
+        if (a.orb) { const k = charge ? 1 + (0.7 - charge.t) * 1.1 : fps.reloading ? 0.35 : since < 1 ? 0.3 + since * 0.5 : 0.9; a.orb.scale.setScalar(k * (1 + Math.sin(t * (charge ? 60 : 7)) * 0.06)); } if (a.pilot) a.pilot.scale.setScalar(0.8 + Math.random() * 0.5);
       }
       if (charge) { charge.t -= dt; fps.camShake = Math.max(fps.camShake, 0.05); if (charge.t <= 0) { const s = charge.s; charge = null; if (fps.active && fps.hp > 0) { const d = camera.getWorldDirection(V()); ctx.doomSfx(); put('doom', { pos: camera.position.clone().addScaledVector(d, 1.3), vel: d.multiplyScalar(20), dmg: s.dmg, life: 4, wId: s.wId, homing: s.sm.homing }); fps.vmSpring.zV += 9; fps.vmSpring.pitchV += 6; fps.camShake = 0.3; } } }
       for (let i = shots.length - 1; i >= 0; i--) if (shots[i]) fly(shots[i], dt);
@@ -251,21 +158,11 @@
       for (let i = coils.length - 1; i >= 0; i--) { const c = coils[i]; c.t -= dt; const k = Math.max(0, c.t / 0.7); c.g.children[0].material.opacity = k; c.g.children[1].material.opacity = Math.max(0, k * 2 - 1); c.g.scale.x = c.g.scale.y = 1 + (1 - k) * 1.3; if (c.t <= 0) { scene.remove(c.g); c.g.children.forEach(o => o.material.dispose()); coils.splice(i, 1); } }
     }
 
-    // 재장전 동작. fps-system 의 applyReloadChoreography 가 부른다
-    function reloadPose(vm, p) {
-      const a = vm.anim, s = Math.sin(p * Math.PI), lh = a.leftHand, lb = lh && lh.userData.basePos, drop = p < .38 ? p / .38 : p < .68 ? (.68 - p) / .3 : 0, out = { tiltX: 0.2 * s, tiltY: 0, tiltZ: 0.4 * s, dropY: 0.03 * s };
-      switch (vm.meta.reloadStyle) {
-        case 'x_break': { const o = p < .22 ? p / .22 : p < .74 ? 1 : Math.max(0, (.86 - p) / .12); a.hinge.rotation.x = o * 0.62; out.tiltX = 0.30 * o; out.tiltZ = 0.22 * o; if (lb) lh.position.set(lb.x, lb.y - o * 0.10, lb.z + (p > .3 && p < .7 ? .22 : 0)); break; }
-        case 'x_drum': case 'x_wheel': if (a.drum) { a.drum.rotation[vm.meta.id === 8 ? 'x' : 'z'] += 0.16 + s * 0.2; if (vm.meta.reloadStyle === 'x_wheel') a.drum.position.x = -0.055 * Math.min(1, s * 1.8); } out.tiltZ = -0.5 * s; out.tiltX = 0.34 * s; if (lb) lh.position.set(lb.x + .02, lb.y - drop * 0.12, lb.z + drop * 0.10); break;
-        default: if (a.magPivot && a.magPivot.userData.basePos) { const b = a.magPivot.userData.basePos; a.magPivot.position.set(b.x, b.y - drop * 0.26, b.z); if (lb && p < .68) lh.position.set(b.x - .015, b.y - drop * 0.24, b.z + .02); else if (lb) lh.position.copy(lb); }
-      }
-      return out;
-    }
     const clear = () => { while (shots.length) drop(shots[0]); stuck.splice(0).forEach(s => scene.remove(s.m)); coils.splice(0).forEach(c => scene.remove(c.g)); charge = null; heat = 0; };
     // 처음 쏠 때 끊기지 않도록 탄 모양을 한 번씩 그려 둔다
     const warm = p => { Object.keys(LOOK).forEach(k => put(k, { pos: p.clone(), vel: V(0, 0, .01), dmg: 0, life: .05, wId: 7 })); coil(p, p.clone().add(V(0, 0, 1)), 0x62ffb4); };
-    return { fire, rate, update, reloadPose, clear, warm, shots, get charging() { return !!charge; } };
+    return { fire, rate, update, clear, warm, shots, get charging() { return !!charge; } };
   }
 
-  window.ApexArsenal = { CATALOG, BY_ID, build, createArsenal };
+  window.ApexArsenal = { CATALOG, BY_ID, createArsenal };
 })();
