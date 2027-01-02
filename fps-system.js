@@ -2172,11 +2172,12 @@
 
     function triggerKnifeSlash() {
       if (!fps.active || fps.armoryOpen || fps.paused || fps.deathCineTimer > 0 || fps.knifeCd > 0) return false;
-      fps.knifeCd = KNIFE_CD;
-      fps.knifeTimer = KNIFE_SWING; fps.knifeDir = -fps.knifeDir;
-      return knifeStrike({ dmg: KNIFE_DMG, range: 3.6, cone: 0.45, name: '전술 나이프' });
+      const now = performance.now(); if (now - knifeLast > KNIFE_COMBO) fps.knifeDir = 1; knifeLast = now;
+      fps.knifeCd = KNIFE_CD; fps.knifeTimer = KNIFE_SWING; fps.knifeDir = -fps.knifeDir; // -1: 찌르기, 1: 베기
+      return knifeStrike(fps.knifeDir < 0 ? { dmg: KNIFE_DMG, range: 3.9, cone: 0.72, name: '나이프 찌르기' } : { dmg: KNIFE_DMG, range: 3.6, cone: 0.45, name: '나이프 베기' });
     }
-    const KNIFE_CD = 0.8, KNIFE_SWING = 0.46; // 나이프를 다시 휘두르기까지의 시간과 한 번 휘두르는 동작 시간 (초)
+    let knifeLast = 0; const KNIFE_COMBO = 1400; // 이만큼(밀리초) 쉬면 다시 찌르기부터 시작한다
+    const KNIFE_CD = 0.56, KNIFE_SWING = 0.46; // 나이프를 다시 휘두르기까지의 시간과 한 번 휘두르는 동작 시간 (초)
     const KNIFE_DMG = 45; // 나이프 1회 피해. 일반 적은 2번, 중장갑은 4번 베어야 쓰러진다
     // 앞쪽 부채꼴을 베는 근접 공격. 나이프와 쌍검이 같이 쓴다
     function knifeStrike({ dmg, range, cone, name }) {
@@ -3929,7 +3930,7 @@
       else if (nameEl && fps.meleeOut) { nameEl.textContent = '전술 나이프'; nameEl.style.setProperty('--gc', '#ffffff'); }
       else if (nameEl) { nameEl.textContent = duel ? m.name : gunName(gun, m.name); nameEl.style.setProperty('--gc', duel ? '#ffffff' : GRADES[gun.grade].css); }
       const skEl = document.getElementById('fps-gun-skills');
-      if (skEl) skEl.innerHTML = fps.dual ? '<span>좌클릭으로 베기 · 무적 · 은신</span>' : fps.meleeOut ? `<span>좌클릭으로 베기 · 피해 ${KNIFE_DMG}</span>` : duel ? '' : gun.skills.map(id => `<span>${BY_ID[id].icon} ${BY_ID[id].name}${id === 'frenzy' && skills.state.frenzy ? ` ×${skills.state.frenzy}` : ''}</span>`).join('');
+      if (skEl) skEl.innerHTML = fps.dual ? '<span>좌클릭으로 베기 · 무적 · 은신</span>' : fps.meleeOut ? `<span>좌클릭: 찌르기 → 베기 · 피해 ${KNIFE_DMG}</span>` : duel ? '' : gun.skills.map(id => `<span>${BY_ID[id].icon} ${BY_ID[id].name}${id === 'frenzy' && skills.state.frenzy ? ` ×${skills.state.frenzy}` : ''}</span>`).join('');
       if (catEl)  catEl.textContent  = fps.reloading ? '재장전' : (fps.thirdPerson ? '3인칭 [P]' : '1인칭 [P]');
       if (ammoEl) ammoEl.textContent = fps.meleeOut || fps.dual ? '∞' : fps.reloading ? '--' : String(fps.mags[wId]);
       if (maxEl)  maxEl.textContent  = fps.meleeOut || fps.dual ? '' : '/ ∞';
@@ -5516,7 +5517,7 @@
       // Snappy Knife Diagonal Slash + Spring-Driven Muzzle Climb (Stays Alive & Punchy in ADS too!)
       const HD = !fps.meleeOut && !fps.dual && weaponsHD.HOLD[fps.weaponIdx], hk = 1 - fps.adsBlend; let cutting = false;
       if (fps.meleeOut) { // 오른쪽에서 왼쪽, 왼쪽에서 오른쪽으로 번갈아 벤다
-        const u = fps.knifeTimer > 0 ? 1 - fps.knifeTimer / KNIFE_SWING : 0; cutting = window.ApexHands.swing(knifeVM, u, fps.knifeDir < 0 ? 'fore' : 'back', { origin: vmHip });
+        const u = fps.knifeTimer > 0 ? 1 - fps.knifeTimer / KNIFE_SWING : 0; cutting = window.ApexHands.swing(knifeVM, u, fps.knifeDir < 0 ? 'stab' : 'fore', { origin: vmHip });
       }
       vmDraw = Math.max(0, vmDraw - rawDt * 4.5); const dk = vmDraw * vmDraw; vmSway.position.y -= dk * 0.24;
       if (HD) { vmSway.position.x += HD.x * hk; vmSway.position.y += HD.y * hk; vmSway.position.z += HD.z * hk; }
@@ -5525,7 +5526,7 @@
         swX * 1.4 + relPose.tiltY + (HD ? HD.ry * hk : 0),
         -swX * 1.8 + sp.roll * 0.65 + relPose.tiltZ + (HD ? HD.rz * hk : 0) + dk * 0.25
       );
-      if (vmPivot.visible) { weaponsHD.poseArms(vmSway, vmPivot); knifeTrail.update(rawDt, cutting ? knifeVM : null); }
+      if (vmPivot.visible) { weaponsHD.poseArms(vmSway, vmPivot); knifeTrail.update(rawDt, cutting && fps.knifeDir > 0 ? knifeVM : null); }
 
       // Update Projected Enemy Tracker / Recon Wallhack Tags, Floating HP Bars & Enemy Grenade Warnings!
       // On Sector-8 Facility, cap full text labels to nearest 10 active-room targets so HUD stays crisp & readable!

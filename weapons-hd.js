@@ -686,7 +686,7 @@
       addExtrudedProfile(k, [[-0.038, 0.050], [-0.032, 0.062], [0.028, 0.062], [0.036, 0.050]], 0.026, MAT.steelDark, 0.003);
       const L = (sec, mat, n) => k.add(new THREE.Mesh(window.ApexHands.loft(sec.map(([y, w, t]) => ({ p: new THREE.Vector3(0, y, 0), w, t })), new THREE.Vector3(1, 0, 0), { seg: 16, n: n || 2.6, cap0: false, cap1: false }), mat));
       L([[-0.060, 0.0135, 0.0180], [-0.030, 0.0140, 0.0172], [0.000, 0.0150, 0.0190], [0.030, 0.0140, 0.0172], [0.052, 0.0135, 0.0180]], MAT.gripRub); [-0.046, 0.046].forEach(y => L([[y - 0.003, 0.0155, 0.0200], [y + 0.003, 0.0155, 0.0200]], MAT.gold)); L([[-0.078, 0.0110, 0.0150], [-0.072, 0.0160, 0.0205], [-0.060, 0.0160, 0.0205]], MAT.gold);
-      g.add(k); if (withHand) g.userData.hand = hands.hand(g, 1, { a: 0.0150, b: 0.0185, n: 2.6, th0: -0.15, wrist: [0.10, -0.26, 1], thumbY: 0.031 });
+      g.add(k); if (withHand) g.userData.hand = hands.hand(g, 1, { a: 0.0150, b: 0.0185, n: 2.6, th0: -0.15, wrist: [0.06, -0.62, 0.78], thumbY: 0.031, flex: 0.36 });
       else { k.rotation.x = -Math.PI / 2; } // 3인칭에서는 칼끝이 앞(-Z)을 본다
       return g;
     }
@@ -696,7 +696,7 @@
       [[MAT.sleeve, sleeve], [MAT.glove, glove], [MAT.gloveTrim, trim], [MAT.plate, plate || 0xaab4c2]].forEach(([m, hex]) => { m.color.setHex(hex).convertSRGBToLinear(); if (m.map) { m.map = null; m.needsUpdate = true; } }); hands.setDress(dress || 'plate');
     }
     // 쌍검용 손: 손잡이가 Z 축(칼끝 -Z)인 무기를 쥔다
-    function addMeleeHand(g, side = 1) { return hands.hand(g, side, { at: [0, 0, 0.022], rot: [-Math.PI / 2, 0, 0], a: 0.0155, b: 0.0160, n: 2.2, th0: -0.10, wrist: [0.10, -0.30, 1], thumbY: 0.030 }); }
+    function addMeleeHand(g, side = 1) { return hands.hand(g, side, { at: [0, 0, 0.022], rot: [-Math.PI / 2, 0, 0], a: 0.0155, b: 0.0160, n: 2.2, th0: -0.10, wrist: [0.08, -0.50, 0.86], thumbY: 0.030, flex: 0.45 }); }
 
     const previewCache = {};
     const shopPreviewCache = {};

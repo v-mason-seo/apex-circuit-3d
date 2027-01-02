@@ -91,11 +91,11 @@
 
   /* ------------------------------ 베는 동작 ------------------------------
      p: 손의 위치(카메라 기준), tip: 칼끝이 향하는 쪽, edge: 날이 향하는 쪽(베는 방향). 칼날이 늘 움직이는 방향을 앞장서게 잡았다.
-     fore: 오른쪽 위에서 왼쪽 아래로(손바닥이 위), back: 왼쪽에서 오른쪽으로(손등이 위) */
+     stab: 당겼다가 앞으로 곧게 찌른다, fore: 오른쪽 위에서 왼쪽 아래로 벤다. 팔뚝은 poseArms 가 손목이 꺾이지 않는 쪽으로 돌린다 */
   const SWING = {
-    knife: [0.20, -0.215, -0.45, -0.30, 0.74, -0.60, -0.25, -0.62, -0.72], sword: [0.27, -0.27, -0.46, -0.20, 0.52, -0.83, -0.10, -0.85, -0.50],
-    fore: [[0.16, 0.30, -0.06, -0.42, 0.52, 0.80, -0.30, -0.75, 0.30, -0.50], [0.34, 0.08, -0.09, -0.50, -0.16, 0.62, -0.77, -0.93, -0.36, -0.06], [0.50, -0.15, -0.17, -0.45, -0.86, 0.10, -0.50, -0.42, -0.62, 0.60], [0.64, -0.18, -0.21, -0.43, -0.90, -0.06, -0.42, -0.34, -0.62, 0.64]],
-    back: [[0.16, -0.10, -0.15, -0.44, -0.86, 0.40, -0.32, 0.30, 0.30, -0.80], [0.34, 0.07, -0.13, -0.50, 0.02, 0.60, -0.80, 0.97, 0.10, -0.06], [0.50, 0.24, -0.11, -0.46, 0.74, 0.42, -0.52, 0.56, -0.20, 0.66], [0.62, 0.27, -0.12, -0.44, 0.80, 0.40, -0.44, 0.48, -0.20, 0.70], [0.80, 0.26, -0.17, -0.44, 0.24, 0.80, -0.55, 0.55, -0.50, -0.55]]
+    knife: [0.19, -0.185, -0.45, -0.34, 0.80, -0.50, 0.06, -0.50, -0.86], sword: [0.27, -0.27, -0.46, -0.20, 0.52, -0.83, -0.10, -0.85, -0.50],
+    stab: [[0.20, 0.23, -0.19, -0.34, -0.20, 0.44, -0.88, -0.60, 0.62, 0.40], [0.34, 0.09, -0.155, -0.60, -0.12, 0.30, -0.95, -0.70, 0.66, 0.30], [0.50, 0.085, -0.150, -0.62, -0.12, 0.29, -0.95, -0.70, 0.66, 0.30], [0.74, 0.17, -0.180, -0.47, -0.26, 0.62, -0.74, -0.30, 0.10, -0.50]],
+    fore: [[0.18, 0.25, -0.06, -0.43, 0.30, 0.90, -0.30, -0.55, 0.25, -0.80], [0.36, 0.08, -0.09, -0.52, -0.16, 0.66, -0.74, -0.88, -0.36, -0.20], [0.52, -0.09, -0.15, -0.48, -0.66, 0.36, -0.66, -0.62, -0.62, 0.30], [0.66, -0.11, -0.19, -0.46, -0.68, 0.34, -0.64, -0.55, -0.70, 0.30]]
   };
   const X0 = V(0, 0, 0), Y0 = V(0, 0, 0), Z0 = V(0, 0, 0), B = new THREE.Matrix4(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion();
   // k: 자세 9칸, axis: 'y' 칼끝이 +Y 인 칼 / '-z' 칼끝이 -Z 인 검, m: -1 이면 왼손
@@ -116,13 +116,15 @@
       const h = new THREE.Group(), s = shape(grip), fix = g => (side < 0 ? flip(g) : g); h.position.set(...(grip.at || [0, 0, 0])); if (grip.rot) h.rotation.set(...grip.rot); if (grip.quat) h.quaternion.copy(grip.quat);
       ['glove', 'plate', 'wrap'].forEach(k => s[k] && put(h, fix(s[k]), k));
       const f = new THREE.Group(), A = arm(); f.position.copy(s.wrist); f.position.x *= side; ['sleeve', 'trim', 'plate', 'wrap'].forEach(k => put(f, A[k], k)); h.add(f);
-      h.userData.sleeve = f.children[0]; h.userData.arm = f; h.userData.side = side; h.userData.elbow = grip.elbow ? V(...grip.elbow) : null; parent.add(h); return h;
+      h.userData.sleeve = f.children[0]; h.userData.arm = f; h.userData.side = side; h.userData.elbow = grip.elbow ? V(...grip.elbow) : null; h.userData.flex = grip.flex; h.userData.wrist = V(...(grip.wrist || [-0.06, -0.14, 1])).normalize(); h.userData.wrist.x *= side; parent.add(h); return h;
     }
     // 손목에서 팔꿈치까지 팔을 잇는다. pivot: 카메라에 붙은 기준 그룹
-    const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), e = V(0, 0, 0), zAxis = V(0, 0, 1);
+    const inv = new THREE.Matrix4(), rel = new THREE.Matrix4(), e = V(0, 0, 0), ax = V(0, 0, 0), zAxis = V(0, 0, 1);
     function poseArms(root, pivot) {
       root.updateWorldMatrix(true, true); inv.copy(pivot.matrixWorld);
-      root.traverseVisible(h => { const f = h.userData.arm; if (!f) return; rel.copy(h.matrixWorld).invert().multiply(inv); e.copy(h.userData.elbow || ELBOW[h.userData.side]).applyMatrix4(rel).sub(f.position); const d = e.length() || 1; f.quaternion.setFromUnitVectors(zAxis, e.multiplyScalar(1 / d)); h.userData.sleeve.scale.z = Math.max(1, d / ARM); });
+      root.traverseVisible(h => { const f = h.userData.arm; if (!f) return; rel.copy(h.matrixWorld).invert().multiply(inv); e.copy(h.userData.elbow || ELBOW[h.userData.side]).applyMatrix4(rel).sub(f.position); let d = e.length() || 1; e.multiplyScalar(1 / d);
+        if (h.userData.flex) { const w = h.userData.wrist, t = w.angleTo(e); if (t > h.userData.flex) { ax.crossVectors(w, e).normalize(); e.copy(w).applyAxisAngle(ax, h.userData.flex); d = Math.max(d, 0.75); } } // 휘두르는 무기: 손목은 flex(라디안)까지만 꺾이고 나머지는 팔뚝이 따라간다
+        f.quaternion.setFromUnitVectors(zAxis, e); h.userData.sleeve.scale.z = Math.max(1, d / ARM); });
     }
     function setDress(k) { kind = k; Object.entries(dress).forEach(([n, l]) => l.forEach(m => { m.visible = n === k; })); }
     return { hand, poseArms, setDress };
