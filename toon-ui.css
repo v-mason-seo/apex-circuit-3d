@@ -378,3 +378,6 @@ body.death-cine #hero-ult { display: none; }
   .char-title { top: 66px; } .char-nav { padding: 0 12px; } .char-nav .btn-arcade { flex: 1 1 0; min-width: 0 !important; width: auto !important; white-space: nowrap; padding: 11px 6px !important; }
   body:has(#screen-char.active) #version-splash { display: none; }
 }
+
+.sp-legend .out, .trail-mode .sp-legend .in { display: none; }
+.trail-mode .sp-legend .out { display: inline-flex; }

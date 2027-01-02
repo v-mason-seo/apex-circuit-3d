@@ -1173,7 +1173,7 @@
       <button id="btn-stage-close" class="btn-arcade start" type="button">전투 복귀 [ESC]</button>
     </div>
     <div class="sp-map"><canvas id="stage-map-canvas"></canvas>
-      <div class="sp-legend"><span style="--c:#4cc9ff">현재 위치</span><span style="--c:#ffc815">지나온 길 · 상자</span><span style="--c:#38e8c0">문</span><span style="--c:#c04dff">정예의 문</span><span style="--c:#ff3b1f">보스의 문</span><span style="--c:#4ade80">✔ 확보한 방</span></div>
+      <div class="sp-legend"><span style="--c:#4cc9ff">현재 위치</span><span style="--c:#ffc815">지나온 길 · 상자</span><span class="in" style="--c:#38e8c0">문</span><span class="in" style="--c:#c04dff">정예의 문</span><span class="in" style="--c:#ff3b1f">보스의 문</span><span class="out" style="--c:#ff3b1f">막힌 길</span><span style="--c:#4ade80">✔ 확보한 곳</span></div>
     </div>
     <div class="sp-side">
       <div id="sp-stats"></div>
@@ -1203,11 +1203,13 @@
   <script src="sector8-map.js"></script>
   <script src="dungeon-map.js"></script>
   <script src="hive-map.js"></script>
+  <script src="trail-map.js"></script>
   <script src="arsenal.js"></script>
   <script src="weapons-hd.js"></script>
   <script src="combat-director.js"></script>
   <script src="demon-rig.js"></script>
   <script src="hive-rig.js"></script>
+  <script src="trail-rig.js"></script>
   <script src="enemy-ai.js"></script>
   <script src="weapon-skills.js"></script>
   <script src="gun-loot.js"></script>
@@ -1216,10 +1218,12 @@
   <script src="stages/stage-02.js"></script>
   <script src="stages/stage-03.js"></script>
   <script src="stages/stage-04.js"></script>
+  <script src="stages/stage-05.js"></script>
   <script src="stages/story.js"></script>
   <script src="story.js"></script>
   <script src="boss-fight.js"></script>
   <script src="stage-items.js"></script>
+  <script src="trail-run.js"></script>
   <script src="stage-run.js"></script>
   <script src="player-heroes.js"></script>
   <script src="fps-system.js"></script>

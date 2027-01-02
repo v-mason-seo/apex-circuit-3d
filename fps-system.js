@@ -4344,7 +4344,7 @@
           }
         }
         // STRICT PER-ROOM ISOLATION CLAMP ON SECTOR-8 (Enemies can NEVER cross into another room!)
-        if (arenaSystem && (arenaSystem.isSector8 || arenaSystem.isStage) && e.roomId >= 0 && arenaSystem.getRooms) {
+        if (arenaSystem && (arenaSystem.isSector8 || (arenaSystem.isStage && !arenaSystem.isTrail)) && e.roomId >= 0 && arenaSystem.getRooms) {
           const rmClamp = arenaSystem.getRooms()[e.roomId];
           if (rmClamp) {
             const clampedX = Math.max(rmClamp.x0 + 1.2, Math.min(rmClamp.x1 - 1.2, e.pos.x));
@@ -5319,6 +5319,7 @@
         fps.pos.y = Math.max(groundY + fps.eyeHeight, ceilingY - 0.14);
         fps.velY = 0;
       }
+      if (!wasAir && fps.velY <= 0 && arenaSystem && arenaSystem.isTrail && fps.pos.y - fps.eyeHeight - groundY < 0.35) fps.pos.y = groundY + fps.eyeHeight; // 내리막에서 발이 뜨지 않게 붙인다
       if (fps.pos.y <= groundY + fps.eyeHeight) {
         fps.pos.y = groundY + fps.eyeHeight; fps.velY = 0; fps.onGround = true;
         fps.airJumpsLeft = fps.maxAirJumps;

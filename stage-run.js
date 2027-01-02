@@ -3,6 +3,7 @@
    - 방 전투(문 잠금 → 웨이브 → 개방), 레벨·경험치·치명타, 총기 가방, 보스, 미니맵·전체 지도
    - 맵은 dungeon-map.js 가 만들고, 여기서는 arena() 로 받아 쓴다. 다른 모드에서는 active 가 false 라 아무 일도 하지 않는다.
    - 열쇠·잠긴 문·강화 아이템은 stage-items.js 가 맡는다. 열쇠방은 들어갈 때가 아니라 열쇠를 집을 때 전투가 시작된다.
+   - 방과 문이 없는 야외 스테이지(map.kind: 'trail')에서는 방 전투 대신 trail-run.js 가 진행을 맡는다.
    - 스테이지마다 다른 값(맵·적·보스)은 stages/stage-NN.js 에, 모든 스테이지에 공통인 성장 수치는 아래 LEVEL 에 있다.
    ========================================================================= */
 (() => {
@@ -10,7 +11,8 @@
   const LEVEL = { hp: 12, heal: 40, critBase: 0.05, crit: 0.03, critMax: 0.6, multBase: 1.8, mult: 0.06, need: lv => 45 + (lv - 1) * 32 };
   // 적 종류: [역할, 경험치]. 역할은 fps-system 의 ROLE_STATS 와 맞춘다. 언제 얼마나 나올지는 스테이지 파일이 정한다
   const FOES = { imp: ['assault', 12], marauder: ['assault', 12], skull: ['rusher', 8], psycho: ['rusher', 13], bomber: ['rusher', 12], sniper: ['sniper', 16], pinky: ['rusher', 22], gazer: ['assault', 20], brute: ['heavy', 26], mancubus: ['heavy', 28],
-    ripper: ['rusher', 7], ghoul: ['assault', 12], mite: ['rusher', 9], spitter: ['assault', 14], wasp: ['assault', 13], burrower: ['assault', 20], brood: ['heavy', 28], storm: ['heavy', 34], hulk: ['heavy', 40] };
+    ripper: ['rusher', 7], ghoul: ['assault', 12], mite: ['rusher', 9], spitter: ['assault', 14], wasp: ['assault', 13], burrower: ['assault', 20], brood: ['heavy', 28], storm: ['heavy', 34], hulk: ['heavy', 40],
+    raptor: ['rusher', 10], bloom: ['assault', 15], scorp: ['assault', 18], golem: ['heavy', 40] };
   const HEAVY = new Set(['brute', 'mancubus', 'pinky', 'gazer', 'burrower', 'brood', 'storm']);
 
   function createStageRun(ctx) {
@@ -73,7 +75,7 @@
     /* ------------------------------ 방 전투 ------------------------------ */
     function planRoom(rm) {
       const st = { state: 'idle', waves: [], total: 0, killed: 0 }; if (rm.kind !== 'combat' && rm.kind !== 'elite' && rm.kind !== 'key') { st.state = 'clear'; return st; }
-      const F = STAGE.foes, names = Object.keys(F.pool).filter(k => F.pool[k].from <= rm.depth), sum = names.reduce((a, k) => a + F.pool[k].weight, 0), list = []; let heavy = 0; const cap = rm.depth >= 5 ? 3 : 2;
+      const F = STAGE.foes, names = Object.keys(F.pool).filter(k => F.pool[k].from <= rm.depth && !(F.pool[k].to < rm.depth)), sum = names.reduce((a, k) => a + F.pool[k].weight, 0), list = []; let heavy = 0; const cap = rm.depth >= 5 ? 3 : 2;
       const n = F.base + Math.round(rm.depth * F.perDepth) - (rm.kind === 'elite' ? 2 : 0);
       while (list.length < n) { let r = Math.random() * sum, k = names[0]; for (const q of names) { r -= F.pool[q].weight; if (r <= 0) { k = q; break; } } if (HEAVY.has(k)) { if (heavy >= cap && names.some(q => !HEAVY.has(q))) continue; heavy++; } list.push({ kind: k }); }
       list.sort((a, b) => HEAVY.has(a.kind) - HEAVY.has(b.kind)); // 강한 적은 뒤 웨이브로
@@ -86,12 +88,12 @@
       for (let t = 0; t < 200 && out.length < n; t++) { const f = pick(src); if (t > 120 || out.every(o => Math.hypot(o.x - f.x, o.z - f.z) > 3)) out.push(f); } return out;
     }
     const gunPower = id => (STAGE.loot.gunDamage || {})[id] || 1; // 스테이지가 정한 총의 세기
-    function spawnFoes(rm, list, summoned = false, at = null) {
+    function spawnFoes(rm, list, summoned = false, at = null, quiet = false) { // quiet: 처음부터 그 자리에 있던 것처럼 소리 없이 둔다
       const spots = at || spotsIn(rm, list.length); list.forEach((f, i) => {
         const p = spots[i] || rm.free[0], role = f.elite ? 'heavy' : FOES[f.kind][0], base = ctx.roles[role].hp, hp = f.elite ? STAGE.foes.elite.hp : Math.round(base * ((STAGE.foes.hpMul || {})[role] || 1) * (1 + STAGE.foes.hpPerDepth * (rm.depth - 1)));
         worldBots.push({ id: worldBots.length, x: p.x, y: 0, z: p.z, role, kind: f.kind, roomId: rm.id, hp, maxHp: hp, alive: true, stunTimer: 0, garrisonIdx: -1, boundSlot: null, isHvt: !!f.elite, label: f.elite ? STAGE.foes.elite.label : null, summoned, owner: f.owner });
-        ctx.ring(new THREE.Vector3(p.x, 0.15, p.z), f.elite ? 0xffc815 : 0xff3b1f, 7); ctx.boom(new THREE.Vector3(p.x, 1, p.z), 1.6, 0xff4a1a);
-      }); ctx.sound('spawn');
+        if (!quiet) ctx.ring(new THREE.Vector3(p.x, 0.15, p.z), f.elite ? 0xffc815 : 0xff3b1f, 7); if (!quiet) ctx.boom(new THREE.Vector3(p.x, 1, p.z), 1.6, 0xff4a1a);
+      }); if (!quiet) ctx.sound('spawn');
     }
     // 산란낭처럼 적이 적을 낳을 때. n 이 0 이면 지금 살아 있는 새끼 수만 알려 준다
     function summon(e, kind, n) {
@@ -119,15 +121,20 @@
     }
     function clearRoom({ rm, st }) {
       st.state = 'clear'; S.fight = null; arena().lockRoom(rm.id, false); arena().markRoom(rm.id); ctx.sound('unlock'); worldBots.length = 0;
-      const left = S.rooms.filter(r => r.state !== 'clear').length; placeLabel(); const near = spotsIn(rm, 2, 2.5).sort((a, b) => Math.hypot(a.x - fps.pos.x, a.z - fps.pos.z) - Math.hypot(b.x - fps.pos.x, b.z - fps.pos.z));
+      reward(rm, '구역 확보', S.rooms.some(r => r.state !== 'clear') ? STAGE.boss.find : '모든 구역을 확보했습니다'); window.ApexStory.cue('clear');
+    }
+    // 구역을 정리한 보상: 보급품, 총, 경험치
+    function reward(rm, head, say) {
+      placeLabel(); const near = spotsIn(rm, 2, 2.5).sort((a, b) => Math.hypot(a.x - fps.pos.x, a.z - fps.pos.z) - Math.hypot(b.x - fps.pos.x, b.z - fps.pos.z));
       if (near[0]) ctx.supply(near[0].x, near[0].z);
       if (near[1] && rm.kind !== 'elite' && (rm.kind === 'key' || Math.random() < STAGE.loot.clearGun)) loot.spawn(new THREE.Vector3(near[1].x, 1, near[1].z), { gun: rollGun(rm.depth >= 4 && Math.random() < 0.5 ? 1 : 0) });
-      gainXp(10 + rm.depth * 3); ctx.callout('구역 확보', rm.name, left ? STAGE.boss.find : '모든 구역을 확보했습니다', 'clear'); window.ApexStory.cue('clear');
+      gainXp(10 + rm.depth * 3); ctx.callout(head, rm.name, say, 'clear');
     }
 
     /* ------------------------------ 보스 (공격과 진행은 boss-fight.js) ------------------------------ */
     const fight = window.ApexBossFight.createBossFight(ctx, { isOver: () => S.over, spawnFoes, foes: () => alive() }), { B, clearHazards, stepHazards } = fight, bossStep = fight.step;
     const items = window.ApexStageItems.createStageItems({ ...ctx, onKey, onLocked: () => window.ApexStory.cue('locked') });
+    const trail = window.ApexTrailRun.createTrailRun({ ctx, S, arena, stage: () => STAGE, spawnFoes, spotsIn, reward, beginBoss }), isTrail = () => !!arena().isTrail;
     function beginBoss(rm) {
       S.boss = fight.start(rm, STAGE.boss); ctx.callout(`STAGE ${STAGE.no} BOSS`, STAGE.boss.name, STAGE.boss.hint, 'warn'); syncHud(); window.ApexStory.boss(STAGE.no);
     }
@@ -141,22 +148,22 @@
     /* ------------------------------ 처치·시작·진행 ------------------------------ */
     function onKill(bot) {
       if (!S.active) return; if (bot.isBoss) { S.rooms[S.boss.roomId].state = 'clear'; bossDown(); return; }
-      if (S.fight && !bot.wasSummoned) S.fight.st.killed++; if (S.over) return;
+      if (S.fight && !bot.wasSummoned && !isTrail()) S.fight.st.killed++; if (S.over) return;
       const base = bot.isHvt ? 70 : (FOES[bot.kind] ? FOES[bot.kind][1] : 12); gainXp(bot.wasSummoned ? Math.round(base / 2) : base);
     }
     let runs = 0;
     function start() {
-      STAGE = window.ApexStages.current(); const A = arena(); Object.assign(S, { active: true, over: false, runId: ++runs, level: 1, xp: 0, bag: [], cur: 0, fight: null, seen: new Set(), trail: [], boss: null, panel: false, zone: null, gunsFound: 0, crits: 0, left: new Set(), rooms: A.getRooms().map(planRoom) }); clearHazards(); items.reset(A.getRooms());
+      STAGE = window.ApexStages.current(); const A = arena(); Object.assign(S, { active: true, over: false, runId: ++runs, level: 1, xp: 0, bag: [], cur: 0, fight: null, seen: new Set(), trail: [], boss: null, panel: false, zone: null, gunsFound: 0, crits: 0, left: new Set(), rooms: A.getRooms().map(planRoom) }); clearHazards(); items.reset(A.getRooms()); trail.reset();
       applyLevel(); fps.hp = fps.maxHp; const g = { grade: 0, skills: [pick(['ricochet', 'explosive', 'fire', 'shock'])], parts: { muzzle: null, optic: null, underbarrel: null, stock: null, mag: null } }; S.bag = [{ wId: 0, gun: g, mag: null }]; select(0, true);
-      document.body.classList.add('stage-mode'); label(true); see(A.getRooms()[0]); syncHud();
+      document.body.classList.add('stage-mode'); document.body.classList.toggle('trail-mode', isTrail()); label(true); see(A.getRooms()[0]); syncHud();
       setTimeout(() => { if (S.active && !S.fight) ctx.callout(`STAGE ${STAGE.no}`, STAGE.name, STAGE.goal, ''); }, 1500); const run = runs; setTimeout(() => { if (S.active && S.runId === run) window.ApexStory.cue('start'); }, 4500);
     }
-    function stop() { if (!S.active && !document.body.classList.contains('stage-mode')) return; S.active = false; clearHazards(); items.clear(); closePanel(); fps.critChance = 0; document.body.classList.remove('stage-mode'); label(false); }
+    function stop() { if (!S.active && !document.body.classList.contains('stage-mode')) return; S.active = false; clearHazards(); items.clear(); closePanel(); fps.critChance = 0; document.body.classList.remove('stage-mode', 'trail-mode'); label(false); }
     function label(on) { [['btn-open-armory', '가방 [B]', '상점 [B]'], ['btn-pause-armory', '가방 [B]', '무기고 상점 [B]'], ['mfps-shop', '가방', '상점'], ['pause-key-b', '가방 · 캐릭터 (지도는 M)', '전술 무기고 상점']].forEach(([id, a, b]) => { const e = $(id); if (e) e.textContent = window.ApexTouch.on() ? (on ? a : b).replace(/ \[B\]/, '') : on ? a : b; }); }
     const see = z => { if (z) { S.seen.add(z.id); if (!z.isHall && S.rooms[z.id].state === 'clear') arena().markRoom(z.id); } };
     function placeChests() { // 시작 방 상자 하나, 보물방마다 하나
       arena().getRooms().forEach(rm => {
-        if (rm.kind !== 'start' && rm.kind !== 'treasure') { if (rm.kind === 'rest') spotsIn(rm, 3, 0).forEach(f => ctx.supply(f.x, f.z)); return; }
+        if (rm.kind !== 'start' && rm.kind !== 'treasure') { if (rm.kind === 'rest') spotsIn(rm, 3, 0).forEach(f => ctx.supply(f.x, f.z)); if (rm.kind !== 'rest' || !isTrail()) return; }
         const d = rm.doors[0], want = rm.kind === 'start' ? { x: rm.cx + (d.x - rm.cx) * .42 + (d.alongX ? 0 : 4.4), z: rm.cz + (d.z - rm.cz) * .42 + (d.alongX ? 4.4 : 0) } : { x: rm.cx, z: rm.cz }, near = (f, q) => Math.hypot(f.x - q.x, f.z - q.z);
         const f = rm.free.filter(q => !rm.props.some(p => q.x > p.x0 - 1.5 && q.x < p.x1 + 1.5 && q.z > p.z0 - 1.5 && q.z < p.z1 + 1.5) && !rm.loose.some(o => near(q, o) < 1.8)).sort((a, b) => near(a, want) - near(b, want))[0] || rm.free[0];
         loot.addChest(f.x, f.z, rm.kind === 'start' ? Math.atan2(rm.cx - f.x, rm.cz - f.z) : Math.atan2(d.x - f.x, d.z - f.z));
@@ -164,20 +171,21 @@
     }
     function update(dt, rawDt) {
       if (!S.active || !isStage()) return; const A = arena(); A.focus(fps.pos, rawDt); if (S.over) return;
-      const z = A.getZoneAt(fps.pos.x, fps.pos.z); if (z && !S.seen.has(z.id)) { see(z); if (!z.isHall && z.kind !== 'combat' && z.kind !== 'elite' && z.kind !== 'boss') ctx.callout('발견', z.name, z.kind === 'key' ? '받침대 위에 열쇠가 있습니다. 너무 조용합니다' : z.kind === 'treasure' ? '총기 상자가 있습니다' : (z.kind === 'rest' ? '회복 보급품이 있습니다' : ''), 'clear'); }
+      const z = A.getZoneAt(fps.pos.x, fps.pos.z); if (isTrail()) { trail.enter(z); see(z); } else if (z && !S.seen.has(z.id)) { see(z); if (!z.isHall && z.kind !== 'combat' && z.kind !== 'elite' && z.kind !== 'boss') ctx.callout('발견', z.name, z.kind === 'key' ? '받침대 위에 열쇠가 있습니다. 너무 조용합니다' : z.kind === 'treasure' ? '총기 상자가 있습니다' : (z.kind === 'rest' ? '회복 보급품이 있습니다' : ''), 'clear'); }
       if (z !== S.zone) { // 방 이름을 늘 보여 주고, 지나온 방에 돌아오면 알려 준다
         const back = z && !z.isHall && S.zone && S.left && S.left.has(z.id); if (S.zone && !S.zone.isHall) (S.left = S.left || new Set()).add(S.zone.id); S.zone = z;
-        if (back) ctx.callout('✔ 지나온 방', z.name, S.rooms[z.id].state === 'clear' ? '이미 확보했습니다' : '', 'clear'); placeLabel();
+        if (back && !isTrail()) ctx.callout('✔ 지나온 방', z.name, S.rooms[z.id].state === 'clear' ? '이미 확보했습니다' : '', 'clear'); placeLabel();
       }
       const last = S.trail[S.trail.length - 1]; if (!last || Math.hypot(last[0] - fps.pos.x, last[1] - fps.pos.z) > 1.4) { S.trail.push([fps.pos.x, fps.pos.z]); if (S.trail.length > 1500) S.trail.splice(0, 300); }
       // 문이 닫혀도 끼지 않을 만큼 안으로 들어왔을 때 전투를 시작한다
-      if (z && !z.isHall && !S.fight && !S.boss && fps.pos.x > z.x0 + 2.4 && fps.pos.x < z.x1 - 2.4 && fps.pos.z > z.z0 + 2.4 && fps.pos.z < z.z1 - 2.4) enterRoom(z);
-      items.update(dt); stepFight(dt); stepHazards(dt); objective(); buffBar();
+      if (isTrail()) trail.step(dt); else if (z && !z.isHall && !S.fight && !S.boss && fps.pos.x > z.x0 + 2.4 && fps.pos.x < z.x1 - 2.4 && fps.pos.z > z.z0 + 2.4 && fps.pos.z < z.z1 - 2.4) enterRoom(z);
+      items.update(dt); if (!isTrail()) stepFight(dt); stepHazards(dt); objective(); buffBar();
     }
     function placeLabel() { const e = $('stage-map-hint'), z = S.zone; if (e && z) { const done = !z.isHall && S.rooms[z.id].state === 'clear'; e.innerHTML = `<b class="${done ? 'done' : ''}">${done ? '✔ ' : ''}${z.name}</b>${window.ApexTouch.key(' 지도 [M]')}`; } }
     function objective() {
       const t = $('fps-obj-title'), f = $('fps-obj-fill'); if (!t || !f) return; let txt, p;
       if (S.boss) { txt = `보스를 처치하세요 · ${B.phase}페이즈`; p = 100 * (1 - S.boss.hp / S.boss.maxHp); }
+      else if (isTrail()) [txt, p] = trail.objective();
       else if (S.fight) { txt = `적 처치 ${S.fight.st.killed}/${S.fight.st.total} · 웨이브 ${Math.max(1, S.fight.wave + 1)}/${S.fight.st.waves.length}`; p = 100 * S.fight.st.killed / S.fight.st.total; }
       else if (nextGate()) { const k = nextGate(), K = items.KEYS[k], G = STAGE.map.gates, got = items.S.keys.has(k); txt = got ? `${K.name}로 ${K.name.split(' ')[0]} 문을 여세요` : items.S.hint.has(k) ? `${K.name}를 찾으세요 · 지도에 표시됨` : `${K.name}가 있는 방을 찾으세요`; p = 100 * (G.findIndex(g => g.key === k) + (got ? .5 : 0)) / G.length; }
       else { const all = arena().getRooms(), n = all.filter(r => S.seen.has(r.id)).length; txt = `붉은 문 너머의 보스를 찾으세요 · 탐색한 방 ${n}/${all.length}`; p = 100 * n / all.length; }
@@ -203,8 +211,9 @@
     function drawMap(g, W, H, { cx, cz, scale, full }) {
       const X = x => W / 2 + (x - cx) * scale, Z = z => H / 2 + (z - cz) * scale, A = arena(), seen = z => S.seen.has(z.id), lw = full ? 4 : 3; g.save(); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); if (!A || !A.isStage) { g.restore(); return; }
       const rect = z => [X(z.x0), Z(z.z0), (z.x1 - z.x0) * scale, (z.z1 - z.z0) * scale];
+      if (A.isTrail) trail.drawLand(g, X, Z, scale, full, lw); else {
       A.getHalls().filter(seen).forEach(h => { g.fillStyle = HALL_FILL; g.fillRect(...rect(h)); g.strokeStyle = '#b9b2a2'; g.lineWidth = lw * .7; g.beginPath(); if (h.alongX) { g.moveTo(X(h.x0), Z(h.z0)); g.lineTo(X(h.x1), Z(h.z0)); g.moveTo(X(h.x0), Z(h.z1)); g.lineTo(X(h.x1), Z(h.z1)); } else { g.moveTo(X(h.x0), Z(h.z0)); g.lineTo(X(h.x0), Z(h.z1)); g.moveTo(X(h.x1), Z(h.z0)); g.lineTo(X(h.x1), Z(h.z1)); } g.stroke(); });
-      A.getRooms().filter(seen).forEach(r => { g.fillStyle = fillOf(r); g.fillRect(...rect(r)); r.props.forEach(p => { g.fillStyle = p.flat ? (p.kind === 'lava' ? '#ff7a1c' : p.kind === 'acid' ? '#8cff24' : '#a01022') : 'rgba(0,0,0,.34)'; g.fillRect(X(p.x0), Z(p.z0), Math.max(1.5, p.w * scale), Math.max(1.5, p.d * scale)); }); g.strokeStyle = '#f3e6c8'; g.lineWidth = lw; g.strokeRect(...rect(r)); });
+      A.getRooms().filter(seen).forEach(r => { g.fillStyle = fillOf(r); g.fillRect(...rect(r)); r.props.forEach(p => { g.fillStyle = p.flat ? (p.kind === 'lava' ? '#ff7a1c' : p.kind === 'acid' ? '#8cff24' : '#a01022') : 'rgba(0,0,0,.34)'; g.fillRect(X(p.x0), Z(p.z0), Math.max(1.5, p.w * scale), Math.max(1.5, p.d * scale)); }); g.strokeStyle = '#f3e6c8'; g.lineWidth = lw; g.strokeRect(...rect(r)); }); }
       A.getRooms().filter(r => seen(r) && S.rooms[r.id].state === 'clear').forEach(r => { const q = full ? 10 : 6, x = X(r.x1) - q * 1.7, y = Z(r.z1) - q * 1.6; g.lineCap = g.lineJoin = 'round'; [['#0d0b0a', q * .75], ['#4ade80', q * .4]].forEach(([c, w]) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(x - q, y); g.lineTo(x - q * .25, y + q * .75); g.lineTo(x + q, y - q * .75); g.stroke(); }); g.lineCap = 'butt'; g.lineJoin = 'miter'; });
       if (S.trail.length > 1) { g.strokeStyle = 'rgba(255,200,21,.6)'; g.lineWidth = full ? 3 : 2; g.setLineDash(full ? [7, 6] : [4, 4]); g.beginPath(); S.trail.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.lineTo(X(fps.pos.x), Z(fps.pos.z)); g.stroke(); g.setLineDash([]); }
       A.getDoors().forEach(o => { const rm = A.getRooms()[o.roomId]; if (!seen(rm) && !S.seen.has(o.hallId)) return; g.strokeStyle = o.gate && o.shut ? items.KEYS[o.gate].css : o.locked ? '#ff3b1f' : (o.boss ? '#ff3b1f' : (o.prize ? '#ffc815' : (o.elite ? '#c04dff' : '#38e8c0'))); g.lineWidth = lw * 1.5; g.beginPath(); if (o.alongX) { g.moveTo(X(o.x), Z(o.z - 2.1)); g.lineTo(X(o.x), Z(o.z + 2.1)); } else { g.moveTo(X(o.x - 2.1), Z(o.z)); g.lineTo(X(o.x + 2.1), Z(o.z)); } g.stroke(); });
@@ -242,6 +251,7 @@
       if (!S.panel) return; if (S.view === 'bag') { drawBag(); return; } const cv = $('stage-map-canvas'), r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.max(200, Math.round(r.width * dpr)); cv.height = Math.max(200, Math.round(r.height * dpr));
       const A = arena(), zs = A.getRooms().concat(A.getHalls()).filter(z => S.seen.has(z.id)), x0 = Math.min(...zs.map(z => z.x0)), x1 = Math.max(...zs.map(z => z.x1)), z0 = Math.min(...zs.map(z => z.z0)), z1 = Math.max(...zs.map(z => z.z1)); // 가 본 범위에만 맞춰, 남은 크기를 짐작하지 못하게 한다
       const g = cv.getContext('2d'), w = cv.width / dpr, h = cv.height / dpr; g.scale(dpr, dpr); // 고해상도 화면에서도 글자와 표시가 같은 크기로 보인다
+      if (isTrail()) { const k = Math.min(7, Math.max(1.7, (h - 90) / (z1 - z0 + 6))), half = (h - 90) / 2 / k, mid = (z0 + z1) / 2; drawMap(g, w, h, { cx: (x0 + x1) / 2, cz: half * 2 > z1 - z0 ? mid : Math.max(z0 - 10 + half, Math.min(z1 + 10 - half, fps.pos.z)), scale: k, full: true }); return; } // 길이 길어서, 다 들어가지 않으면 지금 있는 곳을 가운데에 둔다
       drawMap(g, w, h, { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, scale: Math.min(7, w / (x1 - x0 + 14), (h - 90) / (z1 - z0 + 6)), full: true });
     }
     function drawBag() {
@@ -279,7 +289,7 @@
     document.querySelectorAll('#stage-panel [data-view-btn]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.viewBtn)));
     window.addEventListener('resize', () => { if (S.panel) drawPanel(); });
 
-    const metrics = () => ({ isStage: S.active, stageNo: STAGE.no, stageName: STAGE.name, bossName: STAGE.boss.name, level: S.level, guns: S.gunsFound, crits: S.crits, clearedRooms: S.active ? arena().getRooms().filter(r => S.seen.has(r.id)).length : 0, totalRooms: S.active ? arena().getRooms().length : 0, bossSeen: !!S.boss });
+    const metrics = () => ({ isStage: S.active, stageNo: STAGE.no, stageName: STAGE.name, bossName: STAGE.boss.name, level: S.level, guns: S.gunsFound, crits: S.crits, clearedRooms: S.active ? arena().getRooms().filter(r => S.seen.has(r.id)).length : 0, totalRooms: S.active ? arena().getRooms().length : 0, bossSeen: !!S.boss, isTrail: S.active && isTrail() });
     return { S, items, summon, gunPower, guard, hurtMul, regenMul, get STAGE() { return STAGE; }, LEVEL, B, warm, get active() { return S.active; }, start, stop, update, onKill, rollCrit, bossStep, bossGuard: () => S.over || B.inv > 0, bossAlive: () => !!S.boss && !S.over, decorate, partNames, take, select, move, compare, placeChests, drawMini, openPanel, closePanel, syncHud, metrics, foesLeft: alive };
   }
   window.ApexStageRun = { createStageRun, FOES, LEVEL };

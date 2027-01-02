@@ -7,7 +7,7 @@
    ========================================================================= */
 (() => {
   'use strict';
-  const PATTERN_NAMES = ['fan', 'slam', 'charge', 'rain', 'spiral', 'spikes', 'acid', 'spray', 'brood'];
+  const PATTERN_NAMES = ['fan', 'slam', 'charge', 'rain', 'spiral', 'spikes', 'acid', 'spray', 'brood', 'burrow'];
   const ORB = { fan: { color: 0xff5a14, core: 0xffe9a0, speed: 23, r: 0.44, dmg: 13 }, spiral: { color: 0xd040ff, core: 0xffe0ff, speed: 11, r: 0.36, dmg: 9 }, spray: { color: 0x8cf01a, core: 0xf0ffc0, speed: 20, r: 0.34, dmg: 9, pool: 0.25 } };
 
   // ctx: stage-run 이 받은 것과 같다. run: { isOver(), spawnFoes(rm, list, summoned) }
@@ -85,7 +85,19 @@
       } },
       // 알을 깨워 새끼를 부른다. 이미 많으면 쓰지 않는다
       brood: { ok: () => run.foes() < 5, step({ e, dt, t, dist, out }) {
-        aimYaw(e, dt, 2); out.attack = t < 0.9 ? t / 0.9 * 0.44 : 0.7; if (t > 0.9 && !B.hit) { B.hit = true; ctx.sound('screech', dist); run.spawnFoes(B.rm, Array.from({ length: 2 + B.phase }, () => ({ kind: 'ripper' })), true); } if (t > 1.6) begin(null);
+        aimYaw(e, dt, 2); out.attack = t < 0.9 ? t / 0.9 * 0.44 : 0.7; if (t > 0.9 && !B.hit) { B.hit = true; ctx.sound('screech', dist); run.spawnFoes(B.rm, Array.from({ length: 2 + B.phase }, () => ({ kind: B.def.young || 'ripper' })), true); } if (t > 1.6) begin(null);
+      } },
+      // 땅속으로 파고들어 플레이어 밑에서 솟는다. 모래 둔덕이 다가오다 멈추면 그 자리를 벗어난다
+      burrow: { step({ e, dt, t, fast, dist, out }) {
+        const r = B.rm, hop = 1 + (B.phase >= 2 ? 1 : 0), dust = (n = 1) => { for (let i = 0; i < n; i++) ctx.boom(new THREE.Vector3(e.pos.x + rnd(-1.2, 1.2), 0.3, e.pos.z + rnd(-1.2, 1.2)), 1.3, 0xd9a05a); };
+        B.inv = Math.max(B.inv, B.n < 99 ? 0.25 : 0); if (B.n === 0) { B.n = 1; B.dig = 0; B.puff = 0; B.at = 0; B.hops = 0; ctx.sound('quake', dist); dust(3); }
+        if (B.n === 1) { B.dig = Math.min(1, B.dig + dt * 1.5); e.pos.y = -6.5 * B.dig * B.dig; out.attack = 0.42; if (B.dig >= 1) { B.n = 2; B.at = t; } return; }
+        if (B.n === 2) { // 둔덕이 쫓아온다
+          const dx = fps.pos.x - e.pos.x, dz = fps.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1, v = Math.min(d, 13 * fast * dt); e.pos.x = Math.max(r.x0 + 2, Math.min(r.x1 - 2, e.pos.x + dx / d * v)); e.pos.z = Math.max(r.z0 + 2, Math.min(r.z1 - 2, e.pos.z + dz / d * v)); e.pos.y = -6.5;
+          if ((B.puff -= dt) <= 0) { B.puff = 0.11; dust(); } if ((t - B.at > 0.9 && d < 2.5) || t - B.at > 2.6) { B.n = 3; B.at = t; mark(e.pos.x, e.pos.z, 4.4, 0.75 / fast, 26); ctx.sound('quake', dist); } return; }
+        if (B.n === 3) { e.pos.y = -6.5; if (t - B.at > 0.75) { B.n = 4; B.at = t; wave(e.pos.x, e.pos.z, 15); dust(4); ctx.sound('roar'); fps.camShake = Math.min(0.3, fps.camShake + 0.22); } return; }
+        if (B.n === 4) { const k = Math.min(1, (t - B.at) / 0.28); e.pos.y = -6.5 * (1 - k) * (1 - k); aimYaw(e, dt, 6); out.attack = 0.55; if (k >= 1) { e.pos.y = 0; if (++B.hops < hop) { if (t - B.at > 0.7) { B.n = 1; B.dig = 0; } else B.hops--; } else { B.n = 99; B.at = t; } } return; }
+        aimYaw(e, dt, 2); if (t - B.at > 1.1) begin(null); // 솟은 뒤 잠깐이 반격 기회
       } },
       // 가까이 붙었을 때 할퀴기 (다가가다 저절로 나온다)
       melee: { step({ e, dt, t, dist, out }) {
@@ -97,7 +109,7 @@
       const list = pool.filter(a => a !== B.last); return pick(list.length ? list : pool.length ? pool : Object.keys(phaseOf().patterns));
     }
     function enterPhase(e, want) {
-      B.phase = want; B.inv = 1.6; begin('intro'); if (B.lane) { wipe(B.lane); B.lane = null; } ctx.sound('roar'); fps.camShake = 0.3; wave(e.pos.x, e.pos.z, 14, 13);
+      B.phase = want; B.inv = 1.6; e.pos.y = 0; begin('intro'); if (B.lane) { wipe(B.lane); B.lane = null; } ctx.sound('roar'); fps.camShake = 0.3; wave(e.pos.x, e.pos.z, 14, 13);
       const p = phaseOf(); if (p.call && p.call.length) run.spawnFoes(B.rm, p.call.map(kind => ({ kind })), true);
       ctx.callout(`${want}페이즈`, p.line || '', p.hint || '', 'warn'); const f = pick(B.rm.free); ctx.supply(f.x, f.z);
     }

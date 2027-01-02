@@ -168,7 +168,7 @@
         const texel = (dCam * 2) / shadowRes;
         const sx = Math.round(tx / texel) * texel;
         const sz = Math.round(tz / texel) * texel;
-        const off = activeArenaImpl === raceArena ? _sunOffsetWaste : state.timeMode === 'day'
+        const off = activeArenaImpl === raceArena ? _sunOffsetWaste : arenaSystem && arenaSystem.sunOffset ? arenaSystem.sunOffset : state.timeMode === 'day'
           ? _sunOffsetDay
           : (state.timeMode === 'sunset' ? _sunOffsetDusk : _sunOffsetNight);
         dirLight.target.position.set(sx, ty, sz);
@@ -1747,7 +1747,10 @@
       });
       const urbanArena = window.ApexArena.createArenaSystem();
       const sector8Arena = window.ApexSector8 ? window.ApexSector8.createSector8System() : null;
-      const stageArena = window.ApexDungeon ? window.ApexDungeon.createDungeonSystem() : null;
+      // 걸어서 싸우는 스테이지: 맵을 세울 때 건물(dungeon-map.js)과 야외 길(trail-map.js) 가운데 하나를 고른다
+      const dungeonArena = window.ApexDungeon ? window.ApexDungeon.createDungeonSystem() : null, trailArena = window.ApexTrail.createTrailSystem(); let footArena = dungeonArena;
+      const stageArena = dungeonArena && new Proxy({}, { get(_, prop) { if (prop === 'buildArena') return o => { footArena = o.layout && o.layout.kind === 'trail' ? trailArena : dungeonArena; return footArena.buildArena(o); }; return footArena[prop]; } });
+      const tintTrail = zoom => { if (activeArenaImpl === stageArena && stageArena.isTrail) stageArena.tint({ fog: scene.fog, back: scene.background, hemi: hemiLight, sun: dirLight, post: postFX, zoom }, window.ApexStages.current().look); };
       const rideArena = window.ApexRideMap.createRideMap(); // 지프 스테이지(type: 'ride')
       const raceArena = window.ApexRaceTrack.createRaceTrack(); // 레이싱 스테이지(type: 'race')
       const vehicleArenas = { ride: rideArena, race: raceArena }, isVehicleArena = a => a === rideArena || a === raceArena;
@@ -1836,7 +1839,7 @@
         isSoundOn: () => state.soundOn,
         music: (lvl, fever) => { // 스테이지 1은 요새, 2는 추격, 보스가 있으면 보스전 음악
           const sfx = fpsSystem && fpsSystem.sfx; if (!sfx || !sfx.bed) return false; const run = fpsSystem.stage, boss = ride && ride.active ? lvl >= 5 : run.active ? run.bossAlive() : lvl >= 5;
-          if (!(ride && ride.active)) sfx.bed('air', 'room', { gain: 0.5 }); return sfx.bed('music', boss ? 'boss' : ride && ride.active ? 'ride' : 'fort', { gain: boss ? 0.30 : 0.24, rate: (fever ? 1.04 : 1) * ((arenaSystem && arenaSystem.isStage && (window.ApexStages.current().look || {}).music) || 1), ease: 0.4 });
+          if (!(ride && ride.active)) sfx.bed('air', arenaSystem && arenaSystem.isTrail ? 'wind' : 'room', { gain: 0.5 }); return sfx.bed('music', boss ? 'boss' : ride && ride.active ? 'ride' : 'fort', { gain: boss ? 0.30 : 0.24, rate: (fever ? 1.04 : 1) * ((arenaSystem && arenaSystem.isStage && (window.ApexStages.current().look || {}).music) || 1), ease: 0.4 });
         },
         onExplosion: (pos, radius, chain) => fpsSystem.spawnVolumetricExplosion(pos, radius, chain),
         onDamagePlayer: (dmg, tSec) => fpsSystem.damagePlayer(dmg, tSec),
@@ -4452,7 +4455,7 @@
               if (activeArenaImpl === stageArena) {
                 const st = fpsSystem.stage.STAGE;
                 if (tt) tt.textContent = `STAGE ${st.no}`;
-                if (sb) sb.textContent = `${st.name} · 방을 돌파하고 ${st.boss.name}을 처치하라`;
+                if (sb) sb.textContent = stageArena.isTrail ? st.goal : `${st.name} · 방을 돌파하고 ${st.boss.name}을 처치하라`;
               }
               depOv.classList.add('active');
               if (fpsSystem.playDeployCue) fpsSystem.playDeployCue();
@@ -7364,7 +7367,7 @@
             const adsZ = fpsSystem.getAdsBlend ? fpsSystem.getAdsBlend() : 0;
             postFX.adsZoom = adsZ;
             const look = activeArenaImpl === stageArena && window.ApexStages.current().look, baseFog = look ? look.density : state.timeMode === 'day' ? 0.00018 : (state.timeMode === 'sunset' ? 0.00022 : 0.00028);
-            scene.fog.density = baseFog * (1.0 - adsZ * 0.88);
+            scene.fog.density = baseFog * (1.0 - adsZ * 0.88); tintTrail(adsZ);
           }
           if (combatDirector && fpsSystem) {
             combatDirector.updateDirector(simDt, tSec, fpsSystem.fps.pos, false, true);
@@ -7439,7 +7442,7 @@
             const sp = stageArena.getPlayerSpawn(); // 시작 로비 안을 천천히 돈다
             camera.position.set(sp.x + Math.sin(ang) * 7.5, 2.9 + Math.sin(tSec * 0.4) * 0.5, sp.z + Math.cos(ang) * 7.5);
             camera.lookAt(sp.x - Math.sin(ang) * 4, 1.6, sp.z - Math.cos(ang) * 4);
-            updateShadowFollow(sp.x, 0, sp.z);
+            updateShadowFollow(sp.x, 0, sp.z); tintTrail(0);
           } else if (activeArenaImpl === sector8Arena) {
             // Live cinematic orbit inside Sector-8 Ascent Atrium & Cyber Server Hall!
             camera.position.set(-24 + Math.sin(ang) * 26, 8.2 + Math.sin(tSec * 0.4) * 1.1, 20 + Math.cos(ang) * 26);

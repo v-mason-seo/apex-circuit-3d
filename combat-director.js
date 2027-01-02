@@ -422,7 +422,7 @@
       if (isStage) {
         if (eyebrow) eyebrow.textContent = isWin ? `STAGE ${met.stageNo} · ${met.stageName}` : `STAGE ${met.stageNo} · 작전 실패`;
         title.textContent = isWin ? 'STAGE CLEAR' : 'WASTED';
-        if (subtitle) subtitle.textContent = isWin ? `${met.bossName} 격파 — 다시 도전하면 건물 구조가 새로 바뀝니다` : (met.bossSeen ? `${met.bossName}에게 쓰러졌습니다 — 충격파는 점프로 피할 수 있습니다` : '보스에게 닿지 못했습니다 — 다음 건물은 구조가 다릅니다');
+        if (subtitle) subtitle.textContent = isWin ? `${met.bossName} 격파 — 다시 도전하면 ${met.isTrail ? '지형이' : '건물 구조가'} 새로 바뀝니다` : (met.bossSeen ? `${met.bossName}에게 쓰러졌습니다 — 충격파는 점프로 피할 수 있습니다` : `보스에게 닿지 못했습니다 — 다음 ${met.isTrail ? '도전에서는 지형이 바뀝니다' : '건물은 구조가 다릅니다'}`);
       }
       offerNext(isWin && isStage, met.stageNo || 0);
       if (rankLetter) rankLetter.textContent = grade;
@@ -432,7 +432,7 @@
 
       if (isStage) rank.textContent = `LV.${met.level} · 총기 ${met.guns}자루 획득 · 치명타 ${met.crits}회`;
       const m = Math.floor(director.matchTime / 60), s = Math.floor(director.matchTime % 60);
-      const modeCardLabel = isStage ? '탐색한 방' : isS8 ? '돌파한 섹터' : (isMp ? '라운드 스코어' : '최종 보스');
+      const modeCardLabel = isStage ? (met.isTrail ? '나아간 구역' : '탐색한 방') : isS8 ? '돌파한 섹터' : (isMp ? '라운드 스코어' : '최종 보스');
       const modeCardVal = isStage ? `${met.clearedRooms} / ${met.totalRooms}` : isS8
         ? `${met.clearedRooms || 0} / ${met.totalRooms || 8} 방`
         : (isMp ? `${met.mpMyWins || 0}승 : ${met.mpRivalWins || 0}패` : (director.bossKilled ? '격파 (+350P)' : (director.bossSpawned ? '교전 중 전사' : '미출현')));

@@ -5,7 +5,7 @@
    - 대사 = [말하는 이, 문구]. 말하는 이는 cast 의 이름, 또는
        narr 해설 상자 / me 고른 캐릭터 / pal 다른 캐릭터
      문구를 { east, west } 로 적으면 말하는 캐릭터(류운 / 브란트)에 맞는 쪽을 쓴다
-   - radio 의 이름: 1 스테이지 start clear elite / 2 스테이지 leg0~leg5 (구간 번호) / 3 스테이지 start bridge gap last / 4 스테이지 start clear elite locked key
+   - radio 의 이름: 1 스테이지 start clear elite / 2 스테이지 leg0~leg5 (구간 번호) / 3 스테이지 start bridge gap last / 4 스테이지 start clear elite locked key / 5 스테이지 start clear elite thorn desert storm
    - 고친 뒤에는 node tools/check-stages.mjs 로 이름을 검사한다
    ========================================================================= */
 window.ApexStoryData = {
@@ -23,6 +23,7 @@ window.ApexStoryData = {
     jaw:    { name: '무쇠턱',      sub: '황무지 고물상 두목',   note: '환불 불가, 대화 불가',          css: '#ff6a4a' },
     baal:   { name: '바알',        sub: '연구동의 폭군',        note: '무단 점거 중인 자칭 건물주',    css: '#ff4b3a' },
     nesra:  { name: '네스라',      sub: '군락의 어미',          note: '자녀 수: 세다가 포기함',        css: '#ff4a8a' },
+    serket: { name: '세르켓',      sub: '모래의 여제',          note: '생후 하루, 키 5미터',           css: '#ffb04a' },
     moloch: { name: '몰록',        sub: '걸어 다니는 공성 병기', note: '통행료: 전 재산과 목숨',        css: '#ff4b3a' }
   },
 
@@ -157,6 +158,38 @@ window.ApexStoryData = {
         elite: ['doha', '아주 큰 게 와요. 정면으로 받으면 아파요. 벽에 처박히게 유도하세요!'],
         locked: ['doha', '문이 잠겼네요. 열쇠 신호를 지도에 찍었어요. 지나온 길의 곁방이에요!'],
         key: ['doha', '열쇠가 그냥 놓여 있을 리가 없죠! 사방에서 와요!']
+      }
+    },
+    5: {
+      chapter: '5장', title: '가출한 알을 찾습니다',
+      intro: [
+        { scene: 'jungle', view: 'egg', lines: [
+          ['narr', '둥지가 무너지던 날, 알 하나가 굴러 나왔다. 데굴데굴. 하필 정글 쪽으로.'],
+          ['doha', '껍데기뿐이에요! 벌써 깨어나서 사막으로 달아났어요!'] ] },
+        { scene: 'jungle', view: 'wide', lines: [
+          ['pal', { east: '발자국이 점점 커진다. 걸으면서 자라고 있다.', west: '발자국이 점점 커진다! 아침을 아주 든든히 먹었다!' }],
+          ['me', { east: '숲이 나를 보고 있다. 나도 숲을 보고 있다.', west: '나무가 많다! 숨을 곳도 많다! 물론 나는 안 숨는다!' }] ] },
+        { scene: 'jungle', view: 'crew', lines: [
+          ['doha', '이번에는 잠긴 문이 하나도 없어요. 정글을 지나 사막 끝까지, 앞으로만 가면 돼요!'],
+          ['me', { east: '길이 하나뿐이라면 나도 헤매지 않는다. 아마도.', west: '문이 없다고? 드디어 나를 위한 곳이다!' }] ] }
+      ],
+      outro: [
+        { scene: 'dunes', view: 'quiet', lines: [
+          ['narr', '여제가 쓰러지자 사막에는 바람 소리만 남았다.'],
+          ['me', { east: '하루를 살고 여제가 되었다. 부지런한 녀석이었다.', west: '하루 만에 저만큼 컸다! 비결이 뭐냐! …대답이 없다!' }],
+          ['pal', { east: '신발에 모래가 들어갔다. 이번 적 가운데 가장 끈질기다.', west: '갑옷 안에 모래가 들어갔다! 여제보다 이쪽이 더 아프다!' }] ] },
+        { scene: 'dunes', view: 'wide', lines: [
+          ['doha', '센서가 깨끗해요! 점이 하나도 없어요! …화면이 꺼져 있었네요. 다시 켤게요.'],
+          ['narr', '다음 장에서 계속.'] ] }
+      ],
+      boss: { card: 'serket', scene: 'empress', view: 'rise' },
+      radio: {
+        start: ['doha', '길은 하나예요! 막히면 바위 위로 올라가 보세요. 좋은 게 있을지도 몰라요!'],
+        clear: ['pal', { east: '멈추면 둘러싸인다. 앞으로 간다.', west: '계속 앞으로! 뒤는 이미 봤다! 볼 것 없었다!' }],
+        elite: ['doha', '신전이 일어섰어요! 아니, 신전에 붙어 있던 게 일어섰어요! 가시덤불도 그 녀석이 조종해요!'],
+        thorn: ['doha', '가시덤불이 시들었어요! 이 너머부터는 사막이에요. 물 마셔 두세요!'],
+        desert: ['pal', { east: '모래 밑에서 무언가 움직인다. 발밑을 보아라.', west: '덥다! 아주 덥다! 갑옷 벗으면 안 되냐!' }],
+        storm: ['doha', '폭풍이 걷혔어요! 저 앞이에요. 모래 둔덕이 다가오면 무조건 피하세요!']
       }
     }
   }

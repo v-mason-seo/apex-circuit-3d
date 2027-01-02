@@ -9,10 +9,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const files = fs.readdirSync(path.join(root, 'stages')).filter(f => /^stage-\d+\.js$/.test(f)).sort();
 const box = { console }; box.window = box; vm.createContext(box);
-for (const f of ['dungeon-map.js', 'hive-map.js', 'arsenal.js', 'stages/registry.js', ...files.map(f => `stages/${f}`), 'boss-fight.js', 'stage-run.js', 'race-cars.js', 'race-physics.js', 'race-track.js', 'race-rules.js', 'race-ai.js', 'race-events.js', 'race-combat.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), box, { filename: f });
+for (const f of ['dungeon-map.js', 'hive-map.js', 'trail-map.js', 'arsenal.js', 'stages/registry.js', ...files.map(f => `stages/${f}`), 'boss-fight.js', 'stage-run.js', 'race-cars.js', 'race-physics.js', 'race-track.js', 'race-rules.js', 'race-ai.js', 'race-events.js', 'race-combat.js']) vm.runInContext(fs.readFileSync(path.join(root, f), 'utf8'), box, { filename: f });
 
 const errors = [], { generateLayout, THEMES } = box.ApexDungeon, FOES = box.ApexStageRun.FOES, PATTERNS = box.ApexBossFight.PATTERN_NAMES;
-const demons = [...['demon-rig.js', 'hive-rig.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n').matchAll(/^    (\w+): (?:\{|\(\(\) =>)/gm)].map(m => m[1]);
+const demons = [...['demon-rig.js', 'hive-rig.js', 'trail-rig.js'].map(f => fs.readFileSync(path.join(root, f), 'utf8')).join('\n').matchAll(/^    (\w+): (?:\{|\(\(\) =>)/gm)].map(m => m[1]);
 files.forEach(f => { if (!html.includes(`stages/${f}`)) errors.push(`${f}: index.html 에 <script> 가 없습니다`); });
 // 지프 스테이지(type: 'ride')는 3D 라이브러리 없이 볼 수 있게 소스에서 이름만 읽는다
 const read = f => fs.readFileSync(path.join(root, f), 'utf8'), keysIn = (src, from, to) => [...src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from))).matchAll(/^    (\w+): +\{ mode/gm)].map(m => m[1]);
@@ -64,13 +64,22 @@ function checkRace(s, bad) {
     const b = T.bridges[0]; if (b) { const c = P.createCar(box.ApexRaceCars.get('police'), T), q = T.path((b.s0 + b.s1) / 2, 0, {}); P.place(c, T, (b.s0 + b.s1) / 2); c.vx = -Math.cos(q.h) * 24; c.vz = Math.sin(q.h) * 24; let fell = false; for (let i = 0; i < 300; i++) { P.advance(c, T, 1 / 60); fell = fell || c.falling; } if (!fell) bad('다리 옆으로 나간 차가 떨어지지 않습니다'); }
   }
 }
+// 야외 길(map.kind: 'trail'): 구역 이름표를 확인하고, 입구에서 보스까지 걸어갈 수 있는지 300번 만들어 본다
+function checkTrail(s, bad, known) {
+  const T = box.ApexTrail, A = s.map.areas, n = A.length, ITEMS = [...read('stage-items.js').matchAll(/^    (\w+): +\{ name/gm)].map(m => m[1]);
+  known(A.map(a => a.set), Object.keys(T.SETS), '구역 소품'); known(A.map(a => a.kind), ['start', 'combat', 'elite', 'rest', 'boss'], '구역 종류'); known(A.map(a => a.gate).filter(Boolean), ['thorn', 'storm'], '장애물'); known(A.map(a => a.item).filter(Boolean), ITEMS, '강화 아이템');
+  if (A[0].kind !== 'start' || A[n - 1].kind !== 'boss' || A.filter(a => a.kind === 'boss').length !== 1) bad('첫 구역은 start, 마지막 구역은 boss 여야 합니다'); if (A.some(a => a.gate && a.kind !== 'combat' && a.kind !== 'elite')) bad('장애물은 전투 구역에만 둘 수 있습니다'); if (A.some(a => a.kind === 'elite' && !a.gate)) bad('정예 구역에는 gate 가 있어야 합니다');
+  if (!s.look || !s.look.to) bad('look.to 값이 없습니다'); if (!(s.map.dry && s.map.dry[0] < s.map.dry[1] && s.map.dry[1] < n)) bad('map.dry 를 확인하세요'); const fights = A.filter(a => a.kind === 'combat' || a.kind === 'elite').length;
+  for (let d = 1; d <= fights; d++) if (!Object.values(s.foes.pool).some(p => p.from <= d && !(p.to < d))) bad(`깊이 ${d} 에 나올 적이 없습니다`); if (errors.length) return;
+  for (let seed = 1; seed <= 300; seed++) { const L = T.plan(seed, s.map); L.rooms.forEach(r => { if (r.free.length < 40) bad(`시드 ${seed}: ${r.name} 에 빈 자리가 모자랍니다`); if (!T.walkable(L, r)) bad(`시드 ${seed}: ${r.name} 을(를) 지나갈 수 없습니다`); r.items.forEach(i => { if (i.x < L.leftAt(-i.z) || i.x > L.rightAt(-i.z)) bad(`시드 ${seed}: 길 밖에 아이템이 있습니다`); }); }); L.halls.forEach(h => { for (let v = h.s0; v <= h.s1; v++) if (L.rightAt(v) - L.leftAt(v) < 8) bad(`시드 ${seed}: 고갯길이 너무 좁습니다`); }); }
+}
 for (const s of box.ApexStages.list()) {
   const bad = m => errors.push(`스테이지 ${s.no}: ${m}`), known = (names, all, what) => names.filter(n => !all.includes(n)).forEach(n => bad(`모르는 ${what} "${n}"`));
   if (s.type === 'ride') { checkRide(s, bad, known); continue; }
   if (s.type === 'race') { checkRace(s, bad); continue; }
   ['name', 'blurb', 'goal', 'bag', 'map', 'foes', 'loot', 'boss'].forEach(k => { if (s[k] === undefined) bad(`${k} 값이 없습니다`); });
   ['name', 'model', 'hp', 'scale', 'hint', 'find', 'defeat', 'phases'].forEach(k => { if (s.boss[k] === undefined) bad(`boss.${k} 값이 없습니다`); });
-  known(s.map.themes, Object.keys(THEMES), '방 테마'); known(Object.keys(s.foes.pool), Object.keys(FOES), '적');
+  const trail = s.map.kind === 'trail'; if (!trail) known(s.map.themes, Object.keys(THEMES), '방 테마'); known(Object.keys(s.foes.pool), Object.keys(FOES), '적');
   known([s.boss.model, s.foes.elite.kind], demons, '악마 모델');
   if (!Object.values(s.foes.pool).some(p => p.from <= 1)) bad('첫 방(깊이 1)에 나올 적이 없습니다');
   const KINDS = [...read('enemy-ai.js').matchAll(/^    (\w+): +\{ label/gm)].map(m => m[1]), GATES = s.map.gates || []; known(Object.keys(s.foes.pool).concat(s.foes.elite.kind), KINDS, '적 행동(enemy-ai.js)');
@@ -82,6 +91,7 @@ for (const s of box.ApexStages.list()) {
     if (i && !(p.below < (s.boss.phases[i - 1].below ?? 1))) bad(`${i + 1}단계의 below 는 앞 단계보다 작아야 합니다`);
   });
   if (errors.length) continue;
+  if (trail) { checkTrail(s, bad, known); continue; }
   for (let seed = 1; seed <= 300; seed++) {
     const L = generateLayout(seed, s.map), boss = L.rooms.filter(r => r.kind === 'boss');
     if (boss.length !== 1 || boss[0].doors.length !== 1) bad(`시드 ${seed}: 보스방이 잘못 놓였습니다`);
@@ -99,7 +109,7 @@ vm.runInContext(read('stages/story.js'), box, { filename: 'stages/story.js' });
 {
   const D = box.ApexStoryData, src = read('story-scenes.js'), body = src.slice(src.indexOf('const SCENES = {'), src.indexOf('진행 ---')), marks = [...body.matchAll(/^      (\w+)(?:\(\) \{|: Object)/gm)], VIEWS = {};
   marks.forEach((m, i) => { VIEWS[m[1]] = [...body.slice(m.index, marks[i + 1] ? marks[i + 1].index : undefined).matchAll(/(\w+): \{ from:/g)].map(v => v[1]); });
-  const cues = ['stage-run.js', 'stage-items.js', 'race-run.js'].flatMap(f => [...read(f).matchAll(/ApexStory\.cue\(([^)]*)\)/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].map(v => v[1])));
+  const cues = ['stage-run.js', 'trail-run.js', 'stage-items.js', 'race-run.js'].flatMap(f => [...read(f).matchAll(/ApexStory\.cue\(([^)]*)\)/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].map(v => v[1])));
   Object.entries(D.stages).forEach(([no, s]) => {
     const bad = m => errors.push(`이야기 ${no}장: ${m}`), st = box.ApexStages.get(+no); if (!st) { bad('같은 번호의 스테이지가 없습니다'); return; }
     const say = ([w, t]) => { if (!['narr', 'me', 'pal'].includes(w) && !D.cast[w]) bad(`모르는 인물 "${w}"`); if (typeof t !== 'string' && !(t && t.east && t.west)) bad(`${w} 의 대사에 east 나 west 가 없습니다`); };
@@ -108,4 +118,4 @@ vm.runInContext(read('stages/story.js'), box, { filename: 'stages/story.js' });
   });
 }
 if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
-console.log(`스테이지 ${files.length}개 이상 없음 (건물 스테이지는 맵 300개씩 생성, 레이싱은 차 5종의 완주, 추격자끼리의 경주, 무게에 따른 충돌, 추락, 추격전의 총격·꼬챙이 확인)`);
+console.log(`스테이지 ${files.length}개 이상 없음 (건물과 야외 스테이지는 맵 300개씩 생성, 레이싱은 차 5종의 완주, 추격자끼리의 경주, 무게에 따른 충돌, 추락, 추격전의 총격·꼬챙이 확인)`);

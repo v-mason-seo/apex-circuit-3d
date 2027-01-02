@@ -28,6 +28,11 @@
     ghoul:    { label: '감염병', hp: 1.0, spd: 4.0, reach: 2.0, hit: 9, dur: 1.0, range: 50, keep: [9, 26], cd: [2.0, 3.0], shots: 4, gap: 0.1, orb: { color: 0xff6a1a, core: 0xffe6a0, speed: 30, r: 0.15, dmg: 4 } },
     brood:    { label: '산란낭', hp: 1.5, spd: 2.2, hover: 1.1, range: 48, keep: [12, 28], cd: [2.6, 3.6], dur: 1.2, summon: { kind: 'ripper', n: 2, max: 3, cd: 9 }, orb: { color: 0xff4a8a, core: 0xffe0ee, speed: 9.5, r: 0.38, dmg: 12, home: 1.5 } },
     storm:    { label: '번개 거인', hp: 2.7, spd: 5.0, reach: 3.1, hit: 24, dur: 1.45, rest: 0.9, range: 34, cd: [2.8, 3.8], bolt: { dmg: 24 } },
+    // ---- 정글과 사막 (스테이지 5). 모델은 trail-rig.js ----
+    raptor:   { label: '랩터', hp: 0.75, spd: 9.6, reach: 2.0, hit: 10, dur: 0.5, rest: 0.9, charge: { min: 4, max: 13, speed: 17, time: 0.55, wind: 0.32, dmg: 10, cd: 3.4, leap: 5.4, up: 4 } },
+    bloom:    { label: '덫꽃', hp: 1.2, spd: 2.6, reach: 2.3, hit: 12, dur: 1.05, range: 52, keep: [10, 27], cd: [2.2, 3.2], spread: 3, orb: { color: 0xff6ab0, core: 0xfff0a0, speed: 21, r: 0.26, dmg: 8, splash: 1.8, pool: 0.3 } },
+    scorp:    { label: '전갈', hp: 1.7, spd: 5.0, reach: 2.5, hit: 14, dur: 0.85, range: 50, keep: [6, 20], cd: [2.0, 3.0], shots: 2, gap: 0.14, orb: { color: 0x3affc0, core: 0xe8fff4, speed: 30, r: 0.2, dmg: 9, spin: true } },
+    golem:    { label: '이끼 거상', hp: 3, spd: 3.8, reach: 3.5, hit: 26, dur: 1.1, rest: 1.0, range: 42, cd: [3.6, 5], spikes: { n: 9, gap: 2.3, r: 1.5, dmg: 19, fan: 3 }, charge: { min: 9, max: 30, speed: 14, time: 1.6, wind: 0.9, dmg: 26, cd: 5 } },
     hulk:     { label: '공성충', hp: 3, spd: 4.6, reach: 3.7, hit: 24, dur: 0.9, rest: 1.0, range: 40, cd: [4, 5.5], spikes: { n: 7, gap: 2.4, r: 1.5, dmg: 18, fan: 3 }, charge: { min: 7, max: 30, speed: 15, time: 1.7, wind: 0.85, dmg: 26, cd: 4.5 } }
   };
 

@@ -179,6 +179,27 @@
       brood() {
         nestSet(); const B = window.ApexStages.get(4).boss, d = demon(B.model, 'boss', 0, -2, 0, 1.15, B.tint);
         return { views: { rise: { from: [3.0, 0.8, 7.4, 1.1, 2.4, -1.6], to: [2.2, 0.7, 6.2, 1.1, 2.6, -1.6], T: 0.6, fov: 52 } }, update(time) { d.act({ attack: clamp(time * 0.75, 0, 0.42) }); if (!this.r) { this.r = 1; env.sound('roar'); } } };
+      },
+      // 5장: 깨진 알이 놓인 정글
+      jungle() {
+        sky(['#1f5a5c', '#5a9a72', '#b8d890', '#dcecb0'], streaks('rgba(240,250,210,.35)', 9, 4)); light('#dcf0c8', '#3a4a2a', 0.8, '#fff0c0', 1.35, [8, 12, 9], 13); ground(0x46603a, 120, 90); const b = new MeshBuilder(), r = rng(23), G = [0x2f7430, 0x3f8a2c, 0x5a9c2e, 0x24623a], ball = (x, y, z, w, h, c) => b.geo(new THREE.IcosahedronGeometry(1, 1).scale(w, h, w), c, [x, y, z]);
+        b.box([0, 0.01, -8], [4.6, 0.06, 60], 0x7a5a38);
+        for (let i = 0; i < 34; i++) { const s = i % 2 ? 1 : -1, x = s * (5.5 + r() * 15), z = 2 - r() * 34, h = 8 + r() * 7; b.geo(new THREE.CylinderGeometry(0.34, 0.75, h, 8), 0x6a4a30, [x, h / 2, z]); for (let k = 0; k < 3; k++) ball(x + r() * 4 - 2, h + r() * 1.6, z + r() * 4 - 2, 2.4 + r(), 1.5 + r() * 0.5, G[(i + k) % 4]); }
+        for (let i = 0; i < 46; i++) { const s = i % 2 ? 1 : -1, x = s * (3.1 + r() * 7), z = 5 - r() * 26; for (let k = 0; k < 5; k++) { const a = k * 1.256 + i; b.geo(new THREE.ConeGeometry(0.16, 1.3, 4), G[i % 4], [x + Math.sin(a) * 0.4, 0.5, z + Math.cos(a) * 0.4], [Math.cos(a) * 0.8, 0, -Math.sin(a) * 0.8]); } }
+        const shell = new THREE.SphereGeometry(0.62, 12, 8, 0, Math.PI * 2, H * 0.9, H * 1.1); b.geo(shell, 0xd8a890, [0.3, 0.62, 3.4]); for (let i = 0; i < 7; i++) { const a = i * 0.9; b.geo(new THREE.ConeGeometry(0.17, 0.34, 3), 0xe8c0a8, [0.3 + Math.sin(a) * 0.56, 0.78, 3.4 + Math.cos(a) * 0.56]); } for (let i = 0; i < 7; i++) b.geo(new THREE.CylinderGeometry(0.1 + i * 0.04, 0.1 + i * 0.04, 0.03, 8), 0x3a2a1c, [(i % 2 ? 0.25 : -0.25) * (1 + i * 0.2), 0.055, 2.2 - i * 1.5]);
+        add(b.mesh(paint())); motes(60, 0xeaffa0, 0.09, [0, 2.5, 0, 16, 5, 16], [0.15, 0.1, 0]); const a = hero(cast.me, -1.5, 0, 0.6, 0), c = hero(cast.pal, 1.7, 0, 0.2, 0);
+        return { views: { egg: { from: [1.9, 1.5, 7.4, 0.3, 1.25, 2.8], to: [1.3, 1.3, 6.5, 0.3, 1.2, 2.8], T: 9, fov: 44 }, wide: { from: [0, 2.2, 8.5, 0, 2.4, -6], to: [0, 1.9, 6.4, 0, 2.3, -6], T: 11, fov: 52 }, crew: { from: [0.3, 1.45, 5.4, 0, 1.3, 0], to: [0, 1.5, 4.6, 0, 1.3, 0], T: 9, fov: 42 } }, update() { const k = key.endsWith('crew'), back = key.endsWith('wide'); a.o.rotation.y = back ? Math.PI - 0.15 : k ? 0.2 : 0.55; c.o.rotation.y = back ? Math.PI + 0.15 : k ? -0.2 : -0.4; } };
+      },
+      // 여제가 쓰러진 사막
+      dunes() {
+        waste([['rock', -13, -9, 0, 1.9], ['rock', 15, -12, 1, 2.2], ['bones', -8, -3, 0.6, 1.1], ['cactus', 9, -2, 0, 1.2], ['cactus', -12, 2, 0, 1.1], ['rock', 20, 1, 0.5, 1.5]], 9); motes(60, 0xffdca0, 0.1, [0, 2, 0, 22, 5, 16], [2.4, 0.1, 0]);
+        const B = window.ApexStages.get(5).boss, d = demon(B.model, 'boss', 2, -9, 0.5, B.scale, B.tint); d.o.rotation.set(0, 0.5, Math.PI * 0.94); d.o.position.y = 3.1; const a = hero(cast.me, -1.4, 0, 3.4, 0.25), c = hero(cast.pal, 0.9, 0, 3.7, -0.3); // 뒤집혀 누웠다
+        return { views: { quiet: { from: [1.4, 1.4, 8.6, -0.2, 1.3, 2], to: [0.4, 1.45, 7.9, -0.2, 1.3, 2], T: 10, fov: 44 }, wide: { from: [-8, 4, 14, 0, 2, -4], to: [-5, 3.4, 15, 0, 2.2, -4], T: 11, fov: 48 } }, update() {} };
+      },
+      // 5장 보스 이름 카드
+      empress() {
+        waste([['rock', -12, -9, 0, 2], ['rock', 12, -10, 1, 2.1], ['bones', 8, -3, 0.8, 1]], 6); motes(60, 0xffd090, 0.14, [0, 2, 0, 18, 6, 12], [3, 0.4, 0]); const B = window.ApexStages.get(5).boss, d = demon(B.model, 'boss', 0, -3, 0, B.scale, B.tint);
+        return { views: { rise: { from: [-2.4, 2.2, 12.4, -2.6, 1.5, -2], to: [-2.0, 1.8, 11.2, -2.4, 1.4, -2], T: 0.6, fov: 54 } }, update(time) { const k = smooth(time / 0.5); d.o.position.y = -5 * (1 - k); d.act({ attack: clamp(time * 0.75, 0, 0.42) }); if (!this.r) { this.r = 1; env.sound('roar'); } } };
       }
     };
 
